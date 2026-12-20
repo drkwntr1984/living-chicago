@@ -1,0 +1,51 @@
+{
+  "v": 1,
+  "id": "chicago",
+  "name": "Chicago",
+  "title": "Living Chicago",
+  "region": "Chicagoland",
+  "description": "Chicagoland in miniature, running on the region's real data: the L, the lake and the weather.",
+  "tz": "America/Chicago",
+  "center": { "lat": 41.8781, "lon": -87.6298 },
+  "bounds": { "south": 41.62, "west": -87.98, "north": 42.08, "east": -87.525 },
+  "sea": [41.6, -87.7, 42.45, -87.0],
+  "air": { "lat": 41.9, "lon": -87.8, "nm": 40 },
+  "airport": {
+    "icao": "KORD",
+    "iata": "ORD",
+    "name": "O'Hare",
+    "lat": 41.9786,
+    "lon": -87.9048,
+    "groundM": 207,
+    "geoidM": -34,
+    "runways": [
+      ["04L", 41.9817008972168, -87.91390228271484, "22R", 41.997501373291016, -87.89640045166016],
+      ["04R", 41.95330047607422, -87.89939880371094, "22L", 41.96989822387695, -87.87979888916016],
+      ["09C", 41.98831, -87.931584, "27C", 41.988326, -87.890211],
+      ["09L", 42.002830505371094, -87.92667388916016, "27R", 42.002830505371094, -87.89908599853516],
+      ["09R", 41.983894, -87.931569, "27L", 41.9839, -87.890155],
+      ["10C", 41.96569824, -87.9315033, "28C", 41.96569824, -87.89179993],
+      ["10L", 41.96900177001953, -87.93150329589844, "28R", 41.96910095214844, -87.88369750976562],
+      ["10R", 41.95719909667969, -87.92790222167969, "28L", 41.957244873046875, -87.9002914428711]
+    ]
+  },
+  "view": {
+    "open": { "x": 0, "z": 600, "dist": 5200, "az": 20, "tilt": 30 },
+    "openPhone": { "x": 0, "z": 600, "dist": 6800, "az": 20, "tilt": 32 }
+  },
+  "places": [
+    [
+      "The Loop",
+      { "x": 0, "z": 0, "dist": 4500, "az": 20, "tilt": 36 }
+    ],
+    [
+      "Whole city",
+      { "x": 0, "z": 0, "dist": 44000, "az": 0, "tilt": 50 }
+    ]
+  ],
+  "text": {
+    "standing": "An independent experiment. Not affiliated with or endorsed by any data provider. Not for navigation, safety or travel decisions."
+  },
+  "by": { "name": "Joseph Sanchez" },
+  "repo": "https://github.com/drkwntr1984/living-chicago"
+}
