@@ -115,12 +115,12 @@ describe('the place', () => {
   - `bounds`: the values in Interfaces above. The command's own note that the bounds reach past Illinois is about the square it generated, which runs well into Indiana; it no longer applies once these bounds are set.
   - `region`: `"Chicagoland"`.
   - `description`: `"Chicagoland in miniature, running on the region's real data: the L, the lake and the weather."`
-  - `airport`: the tool picks the nearest large airport, which is Midway. Replace the block with O'Hare (`KORD`, `ORD`, name `O'Hare`), built from the same two OurAirports files the tool reads, with every open runway. Set `geoidM` to `-34` and note in findings that it needs checking against NOAA's geoid tool.
+  - `airport`: the tool picks the nearest large airport, which is Midway. Replace the block with O'Hare (`KORD`, `ORD`, name `O'Hare`), built from the same two OurAirports files the tool reads, with every open runway. Set `geoidM` to `-34`. NOAA's GEOID18 model gives -33.632 m at O'Hare's coordinates (checked 19 December 2026).
   - `air`: `{ "lat": 41.9, "lon": -87.8, "nm": 40 }`, so both airports are covered.
   - `sea`: `[41.6, -87.7, 42.45, -87.0]`.
   - `by`: `{ "name": "Joseph Sanchez" }` (no `url` until Joseph picks one).
   - `repo`: the fork's https address.
-- [ ] **Step 7:** Check `cities/chicago/bake.json`. The command now looks up the OpenStreetMap extract itself; confirm `"osm"` is Geofabrik's Illinois extract (`https://download.geofabrik.de/north-america/us/illinois-latest.osm.pbf`) and set it if not. The command already writes `"gtfs": []`; leave it.
+- [ ] **Step 7:** Check `cities/chicago/bake.json`. The command now looks up the OpenStreetMap extract itself; confirm `"osm"` is Geofabrik's Illinois extract (`https://download.geofabrik.de/north-america/us/illinois/illinois-latest.osm.pbf`) and set it if not. The command already writes `"gtfs": []`; leave it.
 - [ ] **Step 8:** Run `npm test` and `npm run typecheck`. Expected: PASS, including the engine's "gives every city its own words" test.
 - [ ] **Step 9:** Commit: `git add cities/chicago && git commit -m "feat(chicago): add city folder for the city frame"`.
 
@@ -128,6 +128,7 @@ describe('the place', () => {
 
 **Files:**
 - Create: `docs/superpowers/findings/2026-12-living-chicago-phases-1-3.md`
+- Modify, only if the views need it: `cities/chicago/city.json` (`view` and `places`)
 
 - [ ] **Step 0:** `git status`. Read `tools/bake.sh`, `tools/bake/world.sh`, and lines 36 to 90 of `tools/bake/bake.py` (how ocean and inland water are told apart).
 - [ ] **Step 1:** Run `/usr/bin/time -l npm run bake`. Record wall time, peak memory ("maximum resident set size") and the size of `web/public/city`.
@@ -138,9 +139,10 @@ describe('the place', () => {
   - Aircraft appear near O'Hare and near Midway.
   - Sky and weather match the real conditions.
   - Ships appear on the lake (may be none in winter; record what is seen).
+  - The opening view and the two saved places, "The Loop" and "Whole city", frame the city well. They were sized for the setup command's 20 km square, not this frame. If they do not, adjust `view` and `places` in `city.json`, check again, and record the poses that work.
 - [ ] **Step 3:** Write the findings section `## Task 3: first light` with those answers, the bake numbers, and the heights of Willis Tower, the Hancock and the Aon Center as drawn (click each building).
 - [ ] **Step 4: Decision gate.** If the lake is missing, or sits far below the land, do not edit the bake. Record the exact symptom, what `bake.py` did with Lake Michigan (ocean list, inland list, or neither) and stop for Joseph. This becomes the first upstream issue.
-- [ ] **Step 5:** Commit: `git add docs/superpowers/findings && git commit -m "docs(chicago): record first-light findings"`.
+- [ ] **Step 5:** If `city.json` changed, commit it first: `git add cities/chicago/city.json && git commit -m "fix(chicago): frame the opening view and places"`. Then commit the findings: `git add docs/superpowers/findings && git commit -m "docs(chicago): record first-light findings"`.
 
 ### Task 4: Cloud build with screenshots
 
