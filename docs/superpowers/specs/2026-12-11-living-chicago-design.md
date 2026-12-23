@@ -1,6 +1,6 @@
 # Living Chicago: design
 
-Dec 22, 2026 · @Joseph Sanchez
+Dec 23, 2026 · @Joseph Sanchez
 
 ## Intent
 
@@ -142,7 +142,7 @@ Measured on 20 to 22 December 2026 from the baked city and the files it was buil
 | Of those, with mapped parts / without | 87 / 101 |
 | Mapped building parts in the map extract | 1,934, none read by the bake |
 | Parts with a usable height (a height, or a story count) | 1,648 |
-| Building outlines that carry parts | 579 |
+| Outlines that parts are assigned to | 552 |
 | Outlines lower than their own tallest part | 77 |
 | Height a building tile can light with windows | 255 m |
 
@@ -151,6 +151,8 @@ Three of these shape the design.
 - **Lifting the cap alone would make things worse.** Willis Tower’s outline is its whole 10,544 m² block. At 442 m it would be a slab. Its stepped tubes exist only as parts.
 - **Some towers have their true height only on their parts.** The St. Regis outline says 34 m and its tallest part 349 m. Water Tower Place says 13 m against 261 m, and Marina City 45 m against 179 m.
 - **The engine holds each building’s height in one byte.** By a reading of the building shader, a wall above 255 m loses its windows. Thirteen outlines and 27 sizeable parts are taller. This is confirmed in the browser before any code is written around it.
+
+**Found during Skyline Task 1, on 23 December 2026: some towers are mapped twice.** A tower on a podium is often in the data both as a part of the podium’s outline and as an outline of its own, the same shape. NBC Tower, Streeter Place, Aqua and Lake Point Tower are mapped this way. Marina City 1 shares its ground with a wrong outline, named “Legal Sea Foods” and recorded at 152.4 m. 49 parts fall inside more than one outline. 30 outlines without parts lie mostly under parts of another building that are at least as tall, 13 of them above 100 m. The rules below give each part one owner and draw each tower once.
 
 **Goals**
 
@@ -195,12 +197,13 @@ Approach 1 is taken because Joseph asked on 22 December 2026 that Chicago follow
 | Rule | Detail |
 | --- | --- |
 | Height limit | 600 m in place of 120 m. The tallest part is 527 m, an antenna on Willis Tower |
-| Which outline a part belongs to | The one its inside point falls in, and the smallest where 49 parts fall in more than one. 1,898 of 1,934 parts have one; the other 36 are skipped and listed |
+| Which outline a part belongs to | The one its inside point falls in. Where it falls in several, an outline the data flags as having parts comes first, and the smallest of those takes it. 1,898 of 1,934 parts have an outline; the other 36 are skipped and listed. 49 fall in more than one |
+| An outline that repeats a tower | An outline with no parts of its own is not drawn when more than half of its area lies under parts of other buildings that start below its top and rise at least as high, within 1 m. 30 outlines meet this. The test is clear-cut in the data: 28 of them are covered above 90% and two between 50% and 90%, and every other outline is covered under 30% |
 | A part’s height | Its recorded height, else stories × 3.2 m + 1.2 m, the engine’s own rule. A part with neither is ignored |
 | Raised parts | A part with a minimum height starts there, with a closed underside. 116 parts give one and 59 more give a minimum story |
 | A building with parts | Drawn as its parts. What they leave uncovered of the outline is drawn at the outline’s own height |
 | Walls above 240 m | Drawn as stacked sections, split on a floor line, so the one-byte height never runs out |
-| The building’s record | Each drawn part keeps the building’s name and its own height, so clicking any part of Willis Tower names the tower |
+| The building’s record | Each drawn part keeps the building’s name and its own height, so clicking any part of Willis Tower names the tower. A part that matches a removed outline almost exactly takes that outline’s name when it has one. Eight outlines pass their names on this way, among them NBC Tower, whose podium outline carries another name |
 
 **Known limits of this pass**
 
@@ -208,11 +211,14 @@ Approach 1 is taken because Joseph asked on 22 December 2026 that Chicago follow
 - The Hancock’s taper may not show. Its eight parts all top out between 337 m and 344 m, apart from two antennas.
 - The 101 towers above 120 m without parts become plain blocks at full height. The widest is Accenture Tower, 7,245 m² at 150 m.
 - Tile size and bake time change. Both are measured against the first bake’s 193 MB and 31 minutes.
+- A name can land on the wrong shape. Aqua’s tower is recorded as Radisson Blu Aqua Hotel, the name on the outline that matches it. Where two outlines flagged as having parts share a part, the smaller takes it: a 135 m² overhang of 1000M is recorded under the Graphic Arts Building next door.
+- A tower mapped only as its own outline on a podium outline, with no parts, is drawn as before, tower through podium. Eleven such pairs stand above 120 m.
 
 **Checks**
 
 - A test reads the baked tile and finds a Willis Tower record 442 m tall. It fails today at 120 m.
 - Each rule has its own test in `skyline.py`’s test file.
+- Seven fixed views are photographed by a script at midday light before and after each bake that changes buildings, and put side by side. The first set was taken on 23 December 2026 and is kept on Joseph’s Mac.
 - Joseph checks in the browser: Willis Tower, the Hancock, Marina City, the Aon Center, the St. Regis and Lake Point Tower close up; windows to the top of Willis; the skyline from the Whole city view; one block of ordinary houses unchanged.
 
 **Left to the builder**
