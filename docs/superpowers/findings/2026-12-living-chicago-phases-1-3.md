@@ -101,3 +101,54 @@ Each is a candidate for an upstream engine-gap issue, unless Joseph decides othe
 - The cause of finding 7.
 - Whether parked aircraft at Midway are in the feed at all.
 - How the bake time and memory compare on the cloud build machine (Task 4).
+
+## Skyline Task 1: picture check
+
+Checked on 23 December 2026, 12:53 to 12:56 AM, with Playwright driving Chrome on an Apple M4 Pro at high quality. The tiles are the Skyline Task 1 bake, city version `ab8f784ca0`. Its 7,268 `b`, `m`, `g`, `f` and `t` tiles are byte-identical to the 20 December bake, so none of this comes from Chicago's recipe.
+
+Shots are in `.geo/chicago/shots/task1/`, which is git-ignored, so they exist only on Joseph's Mac. In those named `diag-`, traffic density was raised to 0.9 and time was frozen, in the browser only.
+
+### Engine findings, continued (nothing edited)
+
+9. **Ground covers parts of the roads.**
+   - Measured: about 6,000 random road points in each of four `g` tiles, comparing the ground mesh with the road surface.
+
+     | Tile | Ground more than 2 cm above the road | Highest |
+     |---|---|---|
+     | `0_0` | 28% | 0.59 m |
+     | `0_1` | 14% | 0.29 m |
+     | `1_-2` | 30% | 1.00 m |
+     | `-10_5` | 15% | 0.13 m |
+
+   - `web/src/engine/ground.ts:95-97` hides the difference with a polygon offset. It hides less the more steeply the camera looks down.
+   - Shots: `diag-michigan-top-dense-midday-t100.png` and `diag-monroe-top-dense-night-t100.png`; smaller patches in `street-michigan-ave-midday-summer.png`.
+   - Not verified: the offset as the reason it is worst from above (from reading the code), other tiles, and whether Boston shows it.
+10. **Road end caps cover the next segment.**
+    - `ribbon()` in `tools/bake/bake.py:219` ends each surface road segment in a rounded cap. The cap has one fixed distance along the road, so lane marks and lamp light do not continue across it, and it cuts through cars.
+    - Measured: 81,213 of 83,252 road segments in the map extract are surface roads, which get caps.
+    - Shots: `street-michigan-ave-realtime-actual.png` (dark scalloped shapes), `diag-michigan-street-dense-midday-t100.png` (a red car cut in half).
+    - Not verified: how many caps are visible in practice.
+11. **The middle lane drives on the wrong side of the yellow line.**
+    - On two-way roads with 3 or 5 lanes, `ground.ts:46` draws the yellow line at `floor(n/2)`, but `ground.ts:70` splits the directions at `n/2`. The middle lane falls between the two.
+    - Measured: 298 km of the frame's 10,932 km of two-way road, in 6,066 segments.
+    - Shots: `diag-monroe-top-dense-night-t100.png` and `-t100.5.png`. Half a second apart, the car just south of the yellow line moves west.
+    - Not verified: any other road in the browser. Many of these middle lanes are probably turn lanes; the tags were not checked.
+12. **Headlights draw as white slabs.**
+    - `ground.ts:79` works out the light inside one lane only and starts it at the car's nose, so it has hard edges at the lane lines and outshines the car.
+    - Shots: `street-michigan-ave-realtime-actual.png`, `diag-michigan-street-dense-night-t100.png`.
+    - Not measured: this is a judgement by eye. Wet roads, which also turn headlights on, were not checked.
+13. **Car colors repeat from street to street.**
+    - `ground.ts:76` picks a color from the car's slot number along its segment alone, not from the lane or the road. Short segments share the same few slot numbers.
+    - Measured: the median avenue segment is 51 m, and 82% of avenue segments hold five slots or fewer per lane.
+    - Shot: `street-michigan-ave-midday-summer.png`, where every car that could be made out is white.
+    - Not verified: how it looks at daytime traffic levels.
+
+Traffic volume follows the real clock, not the Light slider (`web/src/main.ts:81`). A midday preview at 1 AM shows 1 AM traffic. This looks intended: the Light panel says "lighting only".
+
+### Data note: a restaurant outline inside Marina City 1
+
+- Overture, from OpenStreetMap, has an outline named "Legal Sea Foods" with a height of 152.4 m, one floor and no parts. It covers 980 m², of which 785 m² (80%) lies inside the round Marina City 1 outline (45.0 m).
+- It is drawn as a square tower through the drum, at the 120 m cap. When Skyline Task 2 lifts the cap it will be drawn at 152.4 m.
+- Shot: `marina-city-midday-summer.png`.
+- Corrects finding 2: the tiles hold two 45.0 m drums, Marina City 1 and Marina City 2, not one.
+- Not verified: where 152.4 m comes from, whether OpenStreetMap has since fixed it, and whether other outlines have the same fault.

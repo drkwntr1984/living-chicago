@@ -17,7 +17,7 @@
 - Everything in `CLAUDE.md` applies: one task per session, Step 0 read-only with a clean `git status`, one edit at a time for Joseph's approval, Joseph commits and pushes, no `Co-Authored-By` line, an end-of-task report.
 - Create or change files only under `cities/chicago/` and `docs/superpowers/`. Never edit `tools/`, `server/`, `shared/`, `web/`, `cities/boston/`, `cities/seattle/`, `README.md` or `package.json`. Copying a file out of `tools/` is not editing it.
 - Where this plan and a file disagree, the file wins. Say so and go on from the file.
-- The engine's bake script is copied at the commit the fork was made from. Step 0 of Task 1 reads that commit with `git log -1 --format=%h -- tools/bake/bake.py`; the plan expects `a0ba8ba`.
+- The engine's bake script is copied as it stood at the fork point, `a0ba8ba`. Step 0 of Task 1 runs `git log -1 --format=%h -- tools/bake/bake.py`, which returns the last commit that changed the file, `4c909b4`; the file is the same at both.
 - Heights and shapes come from the data. No height, footprint or position is invented or hand-entered.
 - The tile format is not changed. `web/src/engine/codec.ts` must decode every tile as it does today.
 - A full bake takes up to 35 minutes and about 5 GB of memory (the first took 31 minutes, 16 of them downloads that are now cached). Run it in the background with its log in the scratchpad, and check the log for `ERR` lines: the bake catches a failed tile, prints `ERR` and carries on without it.
