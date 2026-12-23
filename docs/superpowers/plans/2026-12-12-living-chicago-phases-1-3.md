@@ -12,6 +12,8 @@
 
 **Covers:** design phases 1 (Setup), 2 (First light) and 3 (Transit). Phases 4 to 8 get their own plans, written from the findings this plan produces (see "After this plan").
 
+**Order of work, set on 21 December 2026.** Tasks 1 to 3 are done; their findings are in `docs/superpowers/findings/2026-12-living-chicago-phases-1-3.md`. The skyline first pass runs next, ahead of Task 4, under its own plan. Its design is the "Skyline first pass" section of the spec. Tasks 4 to 11 resume after it, unchanged.
+
 ## Before Task 1 (Joseph, by hand)
 
 - [ ] Fork `RealMithrandir/living-boston` on GitHub as a public repository named `living-chicago`. Enable Actions on the fork.

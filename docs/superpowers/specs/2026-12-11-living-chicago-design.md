@@ -1,6 +1,6 @@
 # Living Chicago: design
 
-Dec 11, 2026 · @Joseph Sanchez
+Dec 22, 2026 · @Joseph Sanchez
 
 ## Intent
 
@@ -118,13 +118,130 @@ The build runs in eight phases, and each one ends with something to look at in a
 1. **Setup.** Fork Living Boston into a public `living-chicago` repository. Run Boston locally from its downloaded tiles to prove the toolchain. Apply for the CTA and Metra keys now, since approval takes time. *Done when Boston runs at localhost.*
 2. **First light.** Run `npm run new-city`, set the city frame, bake from worldwide data and start the dev server. Aircraft, ships, weather and sky need no code. Check the lake and the airports here, add a cloud build that bakes the city on GitHub and saves screenshots, then try the region bake. *Done when Chicago's streets show live aircraft and real weather.*
 3. **Transit.** Write the CTA train and bus feeds and a small keyed Metra feed. Adapt Boston's bike feed for Divvy. Add static GTFS to the bake so trains follow their lines. Then sample every feed for a day and record how old its data really is. *Done when L trains move on the Loop and say "observed".*
-4. **Skyline.** Bring in measured heights for the city. Add materials for named landmarks, the community areas, the loading-screen skyline and the first guided tour. *Done when Willis Tower, the Hancock and the Aon Center stand at their real heights.*
+4. **Skyline.** A first pass comes ahead of transit: Chicago’s own bake recipe lifts the 120 m height cap and builds towers from their mapped parts, as set out under Skyline first pass. The rest follows in its place here: measured heights where none is recorded, materials for named landmarks, the community areas, the loading-screen skyline and the first guided tour. *Done when Willis Tower, the Hancock and the Aon Center stand at their real heights.*
 5. **Water and climate.** Add the lake level, river gauges, weather alerts and beach sensors as feeds. Add flood and shoreline overlays, and the first rules that read across them. *Done when the feed says something true about lake, river and weather together.*
 6. **Region.** Widen to the region frame, if phase 2 showed it bakes. Add Pace buses and the collar-county areas. *Done when a Metra train can be followed from Union Station to Aurora.*
 7. **Go public.** Confirm the commercial-safe feeds are in place, make the poster and link preview, deploy behind Cloudflare, publish the tiles and open the Living World pull request. *Done when the public address loads without an account.*
 8. **Depth.** Add building records, the year slider, further tours, buildings to come and maps of the past. This is where it passes Boston rather than matching it.
 
+**Order of work, set on 21 December 2026.** Phases 1 and 2 ran first, up to the first bake and browser check on 20 December. The skyline’s first pass is built next, because the skyline is what the city is known by and the first bake drew every tower as a block. The rest of phase 2 (the cloud build and the region bake trial) and phase 3 follow it. Phase numbers stay as listed.
+
 Upstream fixes are raised as they are found, starting in phase 2, and do not block a phase.
+
+## Skyline first pass
+
+Chicago gets its own bake recipe inside its city folder, as Boston has, so that towers stand at their recorded heights and take their shape from their mapped parts. The first bake drew every tower as one block no taller than 120 m.
+
+**What the first bake and the data show**
+
+Measured on 20 to 22 December 2026 from the baked city and the files it was built from.
+
+| Fact | Number |
+| --- | --- |
+| Buildings in the frame recorded above 120 m | 188, all drawn at 120 m |
+| Of those, with mapped parts / without | 87 / 101 |
+| Mapped building parts in the map extract | 1,934, none read by the bake |
+| Parts with a usable height (a height, or a story count) | 1,648 |
+| Building outlines that carry parts | 579 |
+| Outlines lower than their own tallest part | 77 |
+| Height a building tile can light with windows | 255 m |
+
+Three of these shape the design.
+
+- **Lifting the cap alone would make things worse.** Willis Tower’s outline is its whole 10,544 m² block. At 442 m it would be a slab. Its stepped tubes exist only as parts.
+- **Some towers have their true height only on their parts.** The St. Regis outline says 34 m and its tallest part 349 m. Water Tower Place says 13 m against 261 m, and Marina City 45 m against 179 m.
+- **The engine holds each building’s height in one byte.** By a reading of the building shader, a wall above 255 m loses its windows. Thirteen outlines and 27 sizeable parts are taller. This is confirmed in the browser before any code is written around it.
+
+**Goals**
+
+- Willis Tower, 875 N Michigan (the Hancock) and the Aon Center stand at the roof heights their parts record: 442 m, 343.7 m and 346 m.
+- Towers with mapped parts show their setbacks: Willis’s stepped tubes, Marina City’s two towers, the three steps of the St. Regis, Lake Point Tower on its podium.
+- Windows run to the top of every tower.
+- The skyline holds from far away as well as close, so the middle and far versions of each tile use the same shapes.
+- Every building without parts and under 120 m is drawn exactly as before.
+
+**Non-goals in this pass**
+
+- Measured heights for buildings that have none recorded.
+- Roof shapes. Spires, pyramids and domes stay flat; 112 parts name one.
+- Materials for named landmarks, and hand corrections to single buildings.
+- Any change to an engine file.
+
+**Anti-goals**
+
+- A tower drawn taller or wider than the data says.
+- A building that was right before and is wrong after.
+- A copy of the bake that falls behind the engine without anyone noticing.
+
+**Approaches**
+
+| Approach | What it is | Trade-off |
+| --- | --- | --- |
+| 1. Chicago’s own recipe (taken) | A `bake.sh` and bake script in `cities/chicago/`, the route the engine’s guide names and Boston uses | Carries a copy of the 676-line bake script, which does not pick up engine improvements by itself |
+| 2. A patch at bake time | The same changes kept as a small patch, applied to a temporary copy of the engine’s bake | Smallest footprint and fails loudly when the engine changes, but no city does it this way |
+| 3. Upstream only | Ask Living Boston to take the changes | Cleanest result; the timing is the maintainer’s |
+
+Approach 1 is taken because Joseph asked on 22 December 2026 that Chicago follow Boston’s recipe. The same changes are offered upstream once they are proven here.
+
+**How it works**
+
+1. `cities/chicago/bake.sh` runs the engine’s shared steps unchanged (downloads, map extract, elevation, shoreline, transit shapes, tile encoding) and swaps one step: the bake itself runs `cities/chicago/bake/bake.py`. The engine picks up a city’s `bake.sh` by itself.
+2. That script is a copy of the engine’s `tools/bake/bake.py` at commit `a0ba8ba`. It changes as few lines as possible, each marked, and names its source commit at the top, so the two can be compared.
+3. The new logic sits in one separate file, `cities/chicago/bake/skyline.py`, with its own tests.
+4. The tile format does not change, so the engine reads Chicago’s tiles as it reads Boston’s.
+
+**Rules**
+
+| Rule | Detail |
+| --- | --- |
+| Height limit | 600 m in place of 120 m. The tallest part is 527 m, an antenna on Willis Tower |
+| Which outline a part belongs to | The one its inside point falls in, and the smallest where 49 parts fall in more than one. 1,898 of 1,934 parts have one; the other 36 are skipped and listed |
+| A part’s height | Its recorded height, else stories × 3.2 m + 1.2 m, the engine’s own rule. A part with neither is ignored |
+| Raised parts | A part with a minimum height starts there, with a closed underside. 116 parts give one and 59 more give a minimum story |
+| A building with parts | Drawn as its parts. What they leave uncovered of the outline is drawn at the outline’s own height |
+| Walls above 240 m | Drawn as stacked sections, split on a floor line, so the one-byte height never runs out |
+| The building’s record | Each drawn part keeps the building’s name and its own height, so clicking any part of Willis Tower names the tower |
+
+**Known limits of this pass**
+
+- Where an outline carries the full height and its parts cover only the tower, the rest of the outline is drawn too tall. Sixteen buildings above 120 m leave more than 500 m² uncovered, and some of those are drawn too tall. Tribune Tower is the likeliest: its one part covers 16% of the outline and the other 84% stands at 127 m. All sixteen are listed for the landmark review in phase 4.
+- The Hancock’s taper may not show. Its eight parts all top out between 337 m and 344 m, apart from two antennas.
+- The 101 towers above 120 m without parts become plain blocks at full height. The widest is Accenture Tower, 7,245 m² at 150 m.
+- Tile size and bake time change. Both are measured against the first bake’s 193 MB and 31 minutes.
+
+**Checks**
+
+- A test reads the baked tile and finds a Willis Tower record 442 m tall. It fails today at 120 m.
+- Each rule has its own test in `skyline.py`’s test file.
+- Joseph checks in the browser: Willis Tower, the Hancock, Marina City, the Aon Center, the St. Regis and Lake Point Tower close up; windows to the top of Willis; the skyline from the Whole city view; one block of ordinary houses unchanged.
+
+**Left to the builder**
+
+- How parts are matched to outlines quickly across 1.5 million buildings.
+- The internals of `skyline.py` and the shape of its test data.
+- The order of the marked changes in the copied script.
+
+*Done when Willis Tower, the Hancock and the Aon Center stand at their real heights, Willis shows its setbacks, and Joseph confirms the skyline in the browser.*
+
+**After the first pass: shapes measured by LiDAR**
+
+Decided on 22 December 2026: the first pass is built as designed, and a small LiDAR test follows it before any larger commitment.
+
+| Source | What it is | Terms |
+| --- | --- | --- |
+| [USGS 3DEP survey of Cook County, 2017](https://www.usgs.gov/media/images/geiger-mode-lidar-over-chicago-il) | A public point cloud and a 2 m grid of height above ground. Boston’s recipe reads the same product from Microsoft’s Planetary Computer, which lists Cook County tiles | Public domain |
+| [Cook County survey, 2022](https://data.isgs.illinois.edu/arcgis/rest/services/Elevation/IL_Cook_DSM_2022/ImageServer/info/metadata) | A denser survey, 20 points per square meter, held by the state geological survey | The state’s metadata says no restrictions apply. [The county’s own page](https://gis.cookcountyil.gov/imagery/rest/services/DEM2022/ImageServer/info/iteminfo?f=pjson) describes its data as for personal use. To confirm by email before any public use |
+| An official city 3D model | None found for Chicago. Boston’s recipe is built on its city’s model |  |
+
+LiDAR sees the city from above: heights, setbacks, tapers, crowns, spires and stadium bowls. It does not see facades. The 2017 survey also predates towers finished since, such as the St. Regis, so mapped parts stay the source for those.
+
+| Level | What it adds | Status |
+| --- | --- | --- |
+| 1 | No cap, and towers built from mapped parts | This design |
+| 2 | A measured height for every building, by Boston’s method | After the test |
+| 3 | Roofs shaped by the LiDAR surface downtown and at the stadiums: tapers, crowns, bowls | After the test. New work that neither the engine nor Boston’s recipe does |
+
+**The LiDAR test.** Pull the 2017 grid for downtown and draw the Hancock, Willis Tower and Soldier Field from it alone, as pictures and numbers, without changing the bake. It settles three things: whether Planetary Computer’s tiles cover downtown, whether a 2 m grid gives clean shapes or lumpy ones, and how its heights compare with the recorded ones. Levels 2 and 3 get their own design from its result.
 
 ## Feeds
 
@@ -155,14 +272,18 @@ Six feeds run with no code, three transit feeds need keys and custom code, and t
 
 ## Engine gaps to fix upstream
 
-Chicago is expected to expose four gaps in the engine, and each becomes an issue and then a small pull request to Living Boston.
+Chicago was expected to expose four gaps in the engine, and first light on 20 December 2026 found four more. Each becomes an issue and then a small pull request to Living Boston.
 
 | Gap | Why Chicago hits it | Proposed fix |
 | --- | --- | --- |
 | One airport per city | O'Hare and Midway both need runway tracking | Let the config take a list of airports |
-| Water assumed tidal and at sea level | Lake Michigan is fresh, level and about 176 m up | Depends on what the phase 2 bake shows |
+| Water assumed tidal and at sea level | Lake Michigan is fresh, level and about 176 m up | Let a city set the level of its open water. At first light the engine’s open water and every vessel sat at 0 m, 176.06 m below the baked lake |
 | Keyed transit feeds | Metra's feed needs a key, and the public config cannot hold one | Let a transit entry name a server-side secret |
 | United States feeds live in Boston's folder | Weather alerts and river gauges work nationwide | Move them into the engine so every US city gets them |
+| Building heights capped at 120 m | 188 buildings in the frame are recorded taller, and Willis Tower is 442 m | Make the cap a bake setting. Until then Chicago’s own recipe lifts it |
+| Building parts not used by the bake | Towers get their setbacks, and 77 their true height, only from mapped parts | Use parts in the worldwide recipe. Until then Chicago’s own recipe does |
+| Building height held in one byte | By a reading of the shader, walls above 255 m lose their windows; 13 outlines are taller | Raise the limit in the tile format. Until then tall walls are stacked in sections |
+| Camera target limited to fixed numbers | The city frame’s west 3.1 km and south 3.7 km cannot be centered, and the region frame falls outside on three sides | Take the limits from the city’s bounds |
 
 - The engine's contributing guide sets the route: an issue on its engine-gap form, then one change on a branch made from upstream's main. The form itself lists a second airport as an example.
 - Until a fix is merged, Chicago carries the smallest possible local patch and lists it in the repository's README.
@@ -221,7 +342,7 @@ It moves into the repository under `docs/` once the fork exists, so Claude Code 
 
 ## Calls made and open questions
 
-Seven decisions in this design were made on Joseph's behalf and are his to overturn, and two questions only he can answer.
+Seven decisions in this design were made on Joseph's behalf and are his to overturn, and one question only he can answer.
 
 **Calls made**
 
@@ -236,4 +357,5 @@ Seven decisions in this design were made on Joseph's behalf and are his to overt
 **Questions for Joseph**
 
 - [ ] Which name, link and domain should the site carry: a personal by-line, darkwinter.ai, or both?
-- [ ] How much memory does the machine that will run the bake have? The city frame needs about 4 GB and the region frame is untested. The cloud build gives a second answer.
+
+Answered on 22 December 2026: the Mac that runs the bake has 48 GB of memory, and the city bake peaked at 4.8 GB. The region frame is still untested.

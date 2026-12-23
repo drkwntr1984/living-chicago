@@ -5,7 +5,8 @@ A live 3D miniature of Chicagoland, built as one city folder (`cities/chicago/`)
 ## Read first
 
 - Design: `docs/superpowers/specs/2026-12-11-living-chicago-design.md`
-- Current plan: `docs/superpowers/plans/2026-12-12-living-chicago-phases-1-3.md`
+- Current plan: `docs/superpowers/plans/2026-12-22-living-chicago-skyline-first-pass.md` (the skyline first pass, Skyline Tasks 1 to 5)
+- Paused until it is done: `docs/superpowers/plans/2026-12-12-living-chicago-phases-1-3.md`, which resumes at its Task 4
 - Findings so far: `docs/superpowers/findings/`
 - Engine guides: `docs/NEW_CITY.md`, `docs/ADAPTERS.md`, `ARCHITECTURE.md`, `CONTRIBUTING.md`
 
