@@ -1,7 +1,7 @@
 # Chicago's copy of the engine's bake script, tools/bake/bake.py.
 # Copied at commit 4c909b4, the last to change that file; it is the same at a0ba8ba, where this repository was forked.
 # Chicago's changes are marked `# CHICAGO:` and listed here:
-#   (none yet)
+#   building_tile: the building height limit is 600 m; the engine's is 120
 """Bake a city into quantized binary tiles for the renderer, from worldwide data: OpenStreetMap, Overture Maps and
 open elevation tiles. Adapted from the bake in github.com/seanhorgan/living-kerry and living-dublin (MIT).
 The place comes from cities/<CITY>/city.json; what only a local knows comes from the optional bake.json and
@@ -542,7 +542,8 @@ def building_tile(tx, ty):
             elif BAREA[k] < 45: h = 3.4
             elif BAREA[k] < 240: h = 6.8 + rnd01(x, n) * 2.2
             else: h = 8.0
-        h = float(np.clip(h, 2.6, 120)); r = rnd01(x, n)
+        h = float(np.clip(h, 2.6, 600))  # CHICAGO: limit was 120
+        r = rnd01(x, n)
         lm = landmark(nm)
         for p in polys(g):
             c = shapely.get_coordinates(p); z0 = float(height(c[:, 0], c[:, 1]).min()); area = p.area
