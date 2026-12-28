@@ -2,13 +2,15 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: use superpowers:executing-plans, one task per session. Joseph approves every edit individually. Steps use checkbox (`- [ ]`) syntax for tracking. `CLAUDE.md` overrides the skill wherever they differ: work on `main`, no branch, no progress file in the repo.
 
-**Goal:** Chicago's towers stand at their recorded heights and take their shape from their mapped parts, built by Chicago's own bake recipe inside `cities/chicago/`.
+**Goal:** Chicago's towers stand at their recorded heights and take their shape from their mapped parts, recorded slopes included, built by Chicago's own bake recipe inside `cities/chicago/`.
 
 **Architecture:** `cities/chicago/bake.sh` runs the engine's shared bake steps unchanged and swaps one: the bake script is `cities/chicago/bake/bake.py`, a copy of the engine's with a handful of marked changes. All new logic is in `cities/chicago/bake/skyline.py`, pure functions with their own tests. The tile format does not change. No engine file is edited.
 
 **Tech Stack:** Python 3.12 in the bake's own environment (`.geo/venv-world/bin/python`: numpy, shapely, duckdb, rasterio, scipy, pillow), Vitest for the tests `npm test` runs. No new dependencies.
 
 **Spec:** the "Skyline first pass" section of `docs/superpowers/specs/2026-12-11-living-chicago-design.md`. Read it with this plan. Findings that led to it: `docs/superpowers/findings/2026-12-living-chicago-phases-1-3.md`, engine findings 1 and 2.
+
+**Status:** Tasks 1 and 2 are done. Tasks 3 to 6 were revised on 27 December 2026, after Task 2: section joints without a red stripe, sloped parts, landmark finishes as a task of their own (Task 5), and a wider LiDAR test (now Task 6).
 
 **Kick-off prompt for each session:** `Do Skyline Task <N> only, starting with Step 0.`
 
@@ -24,18 +26,21 @@
 - A bake overwrites `web/public/city`. Before the first bake of Task 1, the tiles there are the engine recipe's output of 20 December and are the baseline.
 - Scratch files, logs and screenshots go in the session scratchpad or under `.geo/chicago/` (git-ignored), never elsewhere in the repo.
 - Stop the dev server at the end of any task that started it, and say so in the report.
-- Reference shots. Skyline Task 1 photographed seven fixed views with Playwright into `.geo/chicago/shots/task1/`; `report.json` there lists each view's address and settings (Light at 12:00 PM, Summer preview, one street view also at real time). Tasks 2 and 4 retake the same views into `.geo/chicago/shots/task<N>/` after their bake and show Joseph each pair side by side before his own browser check. Open each address in a new tab and wait for the tiles. Keep the script that takes them at `.geo/chicago/shots/shots.mjs`, and use the Chrome already on the Mac, with no browser download. The shots are a second look, not the gate: Joseph's own check still decides.
+- Reference shots. Skyline Task 1 photographed seven fixed views with Playwright into `.geo/chicago/shots/task1/`; `report.json` there lists each view's address and settings (Light at 12:00 PM, Summer preview, one street view also at real time). Tasks 2, 4 and 5 retake the same views into `.geo/chicago/shots/task<N>/` after their bake and show Joseph each pair side by side before his own browser check. Open each address in a new tab and wait for the tiles. Keep the script that takes them at `.geo/chicago/shots/shots.mjs`, and use the Chrome already on the Mac, with no browser download. The shots are a second look, not the gate: Joseph's own check still decides.
+- Before judging any view, read the status line at the bottom left. If it says "Reconnecting…", the dev server is off and the page may show only its far tiles, which leave out most houses. Start the server and reload first. Houses also drop out at a distance when the page lowers its own quality: set Rendering to High.
 
 ## Review Focus
 
-The six inputs most likely to bite, each pinned by a test in the task named.
+The eight inputs most likely to bite, each pinned by a test in the task named.
 
 1. **A part with no height, a zero height, or an absurd one** (`height=4420`). Expected: no height means the part is ignored and its outline covers that ground; an absurd height is limited to 600 m. Task 3, `part_height`.
 2. **A part whose inside point falls in two outlines, or in none.** Expected: an outline the data flags as having parts takes it over one that is not flagged, and among equals the smallest; a part in no outline is left out and counted. Task 3, `assign_parts`.
 3. **Parts that cover their outline exactly.** Expected: no sliver of the outline is drawn at full height beside them. Task 3, `pieces`.
-4. **A wall at, or just over, the section limit.** Expected: no section is shorter than one floor, and no section's lit height passes 255 m. Task 3, `sections`.
+4. **A wall at, or just over, the section limit.** Expected: no section is shorter than one floor unless the whole wall is, no section's lit height passes 255 m, and no joint falls in the top 3.5 m of a lit height, where the shader draws its red beacon. Task 3, `sections`.
 5. **A part with broken geometry.** Expected: it is repaired or skipped, the tile is still written, and the bake log has no `ERR` line. Task 4, the bake itself.
 6. **A tower mapped twice: as a part of a podium's outline and as an outline of its own.** Expected: it is drawn once, from the part. An outline is only removed when parts at least as tall cover most of it, so a taller or wider building that merely overlaps a part stays. Task 3, `duplicates`.
+7. **A roof shape without its measurements** (no `roof:height`, or a slope with no numeric direction). Expected: the part is drawn flat, and nothing is guessed. Task 3, `part_roof`.
+8. **A sloped part tall enough to need two sections**, such as the Hancock's. Expected: the slope runs straight through the joint, with no gap or step. Task 3, `cut`.
 
 ---
 
@@ -127,28 +132,41 @@ Pure functions and their tests. No bake in this task.
 **Interfaces (produces, used by Task 4).** Heights are metres above the building's ground. Geometry is shapely, in the bake's local metres.
 
 ```python
-FLOOR = 3.3              # the shader's default floor height
-SECTION = 72 * FLOOR     # 237.6 m: the tallest wall drawn as one section
-LAP = 3 * FLOOR          # 9.9 m: how far below its geometry an upper section's lit base sits
+FLOORS = (2.9, 3.2, 3.4, 3.6, 3.5, 3.9, 4.6, 3.9, 3.3, 3.4)  # the shader's floor heights, in the bake's style order
 MAX_H = 600.0
+LIT = 255.0              # the most the tile's one height byte holds
 
 def part_height(tags: dict) -> float | None: ...
 def part_base(tags: dict) -> float: ...
+def part_roof(tags: dict, base: float, top: float) -> tuple | None: ...
 def assign_parts(outlines, flagged, parts) -> dict[int, list[int]]: ...
 def duplicates(outlines, tops, hosts, parts) -> dict[int, int | None]: ...
 def pieces(outline, outline_h: float, parts: list[tuple]) -> list[tuple]: ...
-def sections(base: float, top: float) -> list[tuple[float, float, float]]: ...
+def floor_height(style: int, tint: int) -> float: ...
+def sections(base: float, top: float, floor: float) -> list[tuple[float, float, float, float]]: ...
+def solid(polygon, base, top, roof=None, below=0.0, underside=False) -> tuple[np.ndarray, np.ndarray]: ...
+def cut(vertices, triangles, lo: float, hi: float) -> tuple[np.ndarray, np.ndarray]: ...
 ```
+
+A part is **usable** when `part_height` gives a number and that number is above its `part_base`. Nine parts in the data have a height at or below their base; they are ignored like a part with no height.
 
 - `part_height`: the first number in `height`; else `building:levels` × 3.2 + 1.2, the engine's own rule; else `None`. A result of 0 or less is `None`. A result above `MAX_H` is `MAX_H`.
 - `part_base`: the first number in `min_height`; else `building:min_level` × 3.2; else `0.0`.
 - `assign_parts`: a part belongs to the outline that contains its `representative_point()`. `flagged[i]` is true when the data says outline `i` has parts (Overture's `has_parts`). Where several outlines contain the point, the flagged ones come first, and the one of smallest area among those takes it; with none flagged, the smallest of all. A part in no outline is absent from the result. Returns outline index to part indices.
-- `duplicates`: finds outlines that only repeat a tower already drawn from parts. `tops[i]` is the height the bake gives outline `i`; `hosts` is the result of `assign_parts`, already cut down to parts with a usable height; `parts` holds `(geometry, base, top)` for every part, indexed as `hosts` indexes them. An outline that is not a key of `hosts` is a duplicate when more than half of its area lies under the union of hosted parts with `base < tops[i]` and `top >= tops[i] - 1.0`. Returns each duplicate's index mapped to the index of the part it matches almost exactly (intersection area over union area of 0.9 or more; the best one), or to `None` when no single part matches. An outline that is not in the result is drawn as today.
-- `pieces`: `parts` holds `(geometry, base, top)` for parts with a usable height. Returns `(polygon, base, top)` for every polygon of every part, then every polygon of `outline` minus the union of the parts, at `(0.0, outline_h)`. A remainder polygon under 4 m² is dropped. With no parts it returns the outline's polygons at `(0.0, outline_h)`. Invalid geometry is repaired with `buffer(0)`; anything still empty is skipped.
-- `sections`: `(geom_base, geom_top, lit_base)` per stacked section. One section `(base, top, base)` when `top - base <= SECTION`. Otherwise section `k` runs from `base + k * SECTION` to the next boundary or `top`, with `lit_base = geom_base - LAP` for `k >= 1`. A last section shorter than `FLOOR` is folded into the one below.
+- `duplicates`: finds outlines that only repeat a tower already drawn from parts. `tops[i]` is the height the bake gives outline `i`; `hosts` is the result of `assign_parts`, already cut down to parts with a usable height; `parts` holds `(geometry, base, top)` for every part, indexed as `hosts` indexes them. An outline that is not a key of `hosts` is a duplicate when more than half of its area lies under the union of hosted parts with `base < tops[i]` and `top >= tops[i] - 1.0`. Returns each duplicate's index mapped to the index of the part it matches almost exactly (intersection area over union area of 0.9 or more; the best one), or to `None` when no single part matches. An outline that is not in the result is drawn as today. It reads only the first three items of each part, so parts that also carry a roof can be passed as they are.
+- `part_roof`: `(kind, rise, direction)`, or `None` for a flat top. `kind` is `roof:shape` when it is `skillion` (one slope), `gabled` (a ridge) or `pyramidal`; any other shape is `None`. `rise` is the first number in `roof:height`, at most `top - base`; without one the result is `None`. For a skillion, `direction` is the number in `roof:direction`, the compass bearing the slope falls toward; without a number the result is `None`. For a gable it is `1.0` when `roof:orientation` is `across`, else `0.0`. For a pyramid it is `None`.
+- `pieces`: `parts` holds `(geometry, base, top, roof)` for usable parts. Returns `(polygon, base, top, roof)` for every polygon of every part, then every polygon of `outline` minus the union of the parts, at `(0.0, outline_h, None)`. A remainder polygon under 4 m² is dropped. With no parts it returns the outline's polygons at `(0.0, outline_h, None)`. Invalid geometry is repaired with `buffer(0)`; anything still empty is skipped.
+- `floor_height`: 3.8 when `tint` is 2, else `FLOORS[style]`. These are the `fh` values in `web/src/engine/buildings.ts`.
+- `sections`: `(geom_base, geom_top, lit_base, lit_top)` per stacked section. The first two say where the wall is drawn. The last two are what the tile stores, so they decide where the shader puts windows, the roof edge and the red beacon.
+  - The longest section is `floor(236 / floor) * floor`, a whole number of floors. A wall no taller than that is one section.
+  - Section `k` starts at `base + k * longest`. A last section shorter than one floor is folded into the one below.
+  - `lit_base` is three floors below `geom_base`, so the shader does not treat a joint, or the underside of a raised part, as street level. A first section that starts at the ground has `lit_base = 0`.
+  - `lit_top` is `top` for the topmost section, and `lit_base + LIT` for every section below it. That puts the shader's roof edge and beacon above the joint, where nothing is drawn. Storing the joint itself would leave the red stripe that Task 2's findings describe.
+- `solid`: one mesh for a piece: its walls, its top, and its underside when `underside` is true. Walls start at `base - below`. A flat top is at `top`. A skillion is at `top` on its uphill edge and falls evenly to `top - rise` on its downhill edge, measured across the polygon along the bearing. A gable has its ridge at `top` through the middle of the polygon's smallest enclosing rectangle, along the long side unless the direction is `1.0`, and falls evenly to `top - rise` at the rectangle's edges; the polygon is split along the ridge so the fold is real. A pyramid rises from `top - rise` at the edges to `top` at the centroid; if the centroid does not see every corner, or the polygon has holes, it is drawn flat at `top`. Triangles face outward.
+- `cut`: the part of a mesh between two heights, as new triangles, split exactly at `lo` and `hi`. The cuts are left open, because the next section continues there.
 
-- [ ] **Step 0 (read-only).** `git status` clean. Read Task 2's findings. If windows ran to the top above 255 m, leave `sections` out of this task and tell Joseph. Read `tools/bake/osm_extract.py` lines 60 to 90 for the shape of `L['part']` (a geometry and a dict of tags), and print five real parts from `.geo/chicago/osm/layers.pkl`.
-- [ ] **Step 1: Write the failing tests** in `cities/chicago/bake/test_skyline.py`: plain `assert`s in functions, run by `if __name__ == '__main__'`, printing one line per test and exiting non-zero on the first failure. Shapes are `shapely.geometry.box` squares. The assertions:
+- [ ] **Step 0 (read-only).** `git status` clean. Read Task 2's findings: `sections` stays. Read `extrude` in `cities/chicago/bake/bake.py` for the vertex and triangle layout, and confirm the ten `fh` values and tint 2's in `web/src/engine/buildings.ts`. Read `tools/bake/osm_extract.py` lines 60 to 90 for the shape of `L['part']` (a geometry and a dict of tags), and print from `.geo/chicago/osm/layers.pkl` five real parts and the Hancock's four skillions.
+- [ ] **Step 1: Write the failing tests** in `cities/chicago/bake/test_skyline.py`: plain `assert`s in functions, run by `if __name__ == '__main__'`, printing one line per test and exiting non-zero on the first failure. Shapes are `shapely.geometry.box` squares; the last block also needs `numpy as np` and `Polygon`. The assertions:
 
 ```python
 # part_height
@@ -176,30 +194,67 @@ d = duplicates(outs, tops, {0: [0, 1, 2, 3]}, prts)
 assert d == {1: 0, 2: None}
 # 1: the same shape as part 0 and no taller, so it is that part.  2: three quarters under a taller part, matching none.
 # 3: three quarters under a part, but the part is lower, so it stays.  4: under no part.  5: the part above it starts over its roof.
+# part_roof: only what the data measures. Returns (kind, rise, direction)
+assert part_roof({'roof:shape': 'skillion', 'roof:height': '343', 'roof:direction': '179'}, 0.0, 337.0) == ('skillion', 337.0, 179.0)
+assert part_roof({'roof:shape': 'skillion', 'roof:height': '20', 'roof:direction': 'NW'}, 0.0, 50.0) is None
+assert part_roof({'roof:shape': 'gabled', 'roof:height': '225'}, 0.0, 230.0) == ('gabled', 225.0, 0.0)
+assert part_roof({'roof:shape': 'gabled', 'roof:height': '5', 'roof:orientation': 'across'}, 0.0, 30.0) == ('gabled', 5.0, 1.0)
+assert part_roof({'roof:shape': 'pyramidal'}, 0.0, 50.0) is None
+assert part_roof({'roof:shape': 'dome', 'roof:height': '10'}, 0.0, 50.0) is None
 # pieces: a 20 m podium outline with one 100 m tower on a quarter of it
-ps = pieces(box(0,0,40,40), 20.0, [(box(0,0,20,20), 0.0, 100.0)])
-assert [(round(p.area), b, t) for p, b, t in ps] == [(400, 0.0, 100.0), (1200, 0.0, 20.0)]
+ps = pieces(box(0,0,40,40), 20.0, [(box(0,0,20,20), 0.0, 100.0, None)])
+assert [(round(p.area), b, t) for p, b, t, _ in ps] == [(400, 0.0, 100.0), (1200, 0.0, 20.0)]
 # pieces: parts cover the outline exactly, so nothing is left at outline height
-ps = pieces(box(0,0,40,40), 442.0, [(box(0,0,40,20), 0.0, 442.0), (box(0,20,40,40), 0.0, 355.0)])
-assert [(round(p.area), t) for p, b, t in ps] == [(800, 442.0), (800, 355.0)]
+ps = pieces(box(0,0,40,40), 442.0, [(box(0,0,40,20), 0.0, 442.0, None), (box(0,20,40,40), 0.0, 355.0, None)])
+assert [(round(p.area), t) for p, b, t, _ in ps] == [(800, 442.0), (800, 355.0)]
+# pieces: a part keeps its roof, and what is left of the outline is flat
+ps = pieces(box(0,0,40,40), 20.0, [(box(0,0,20,20), 0.0, 100.0, ('pyramidal', 30.0, None))])
+assert [r for *_, r in ps] == [('pyramidal', 30.0, None), None]
 # pieces: no parts
-assert [(round(p.area), b, t) for p, b, t in pieces(box(0,0,10,10), 30.0, [])] == [(100, 0.0, 30.0)]
+assert [(round(p.area), b, t, r) for p, b, t, r in pieces(box(0,0,10,10), 30.0, [])] == [(100, 0.0, 30.0, None)]
 # pieces: a bow-tie part does not raise
-pieces(box(0,0,40,40), 20.0, [(Polygon([(0,0),(10,10),(10,0),(0,10)]), 0.0, 50.0)])
+pieces(box(0,0,40,40), 20.0, [(Polygon([(0,0),(10,10),(10,0),(0,10)]), 0.0, 50.0, None)])
+# floor_height: the shader's own numbers; tint 2 wins over the style
+assert [floor_height(s, 0) for s in range(10)] == [2.9, 3.2, 3.4, 3.6, 3.5, 3.9, 4.6, 3.9, 3.3, 3.4]
+assert floor_height(4, 2) == 3.8
 # sections
-assert sections(0.0, 100.0) == [(0.0, 100.0, 0.0)]
-assert sections(55.0, 167.5) == [(55.0, 167.5, 55.0)]
-s = sections(0.0, 442.0)
-assert len(s) == 2 and abs(s[0][1] - 237.6) < 1e-6 and abs(s[1][2] - 227.7) < 1e-6 and s[1][1] == 442.0
-assert len(sections(0.0, 238.0)) == 1
-assert all(top - lit <= 255.0 for b in (0.0, 55.0) for _, top, lit in sections(b, b + 527.0))
+assert sections(0.0, 100.0, 3.4) == [(0.0, 100.0, 0.0, 100.0)]
+s = sections(55.0, 167.5, 3.4)
+assert len(s) == 1 and s[0][:2] == (55.0, 167.5) and abs(s[0][2] - 44.8) < 1e-6 and s[0][3] == 167.5
+s = sections(0.0, 442.0, 3.4)
+assert len(s) == 2 and abs(s[0][1] - 234.6) < 1e-6 and s[0][3] == 255.0 and abs(s[1][2] - 224.4) < 1e-6 and s[1][1] == s[1][3] == 442.0
+for f in (2.9, 3.2, 3.3, 3.4, 3.5, 3.6, 3.8, 3.9, 4.6):
+    for b in (0.0, 55.0):
+        for h in range(3, 600):
+            s = sections(b, b + h, f)
+            assert s[0][0] == b and s[-1][1] == s[-1][3] == b + h
+            assert all(lt - lb <= 255.0 + 1e-9 for _, _, lb, lt in s)          # fits the byte
+            assert all(t - g >= min(f, h) - 1e-9 for g, t, _, _ in s)          # no sliver
+            for (g, t, lb, lt), nxt in zip(s, s[1:]):
+                assert t == nxt[0] and lt - t > 3.5                           # the joint is below the beacon and the parapet
+                assert abs((t - b) / f - round((t - b) / f)) < 1e-6           # and on a floor line
+# solid and cut
+def area(v, t): return float(np.linalg.norm(np.cross(v[t][:,1] - v[t][:,0], v[t][:,2] - v[t][:,0]), axis=1).sum() / 2)
+def width(v, t, z, axis): a, _ = cut(v, t, z, z + 0.01); return float(np.ptp(a[:, axis]))
+sq = box(0, 0, 40, 20)
+assert abs(area(*solid(sq, 0.0, 100.0)) - (800 + 120 * 100)) < 1e-6                    # walls and a top
+assert abs(area(*solid(sq, 50.0, 100.0, underside=True)) - (1600 + 120 * 50)) < 1e-6   # closed below
+assert solid(sq, 0.0, 100.0, below=4.0)[0][:, 2].min() == -4.0
+v, t = solid(sq, 0.0, 100.0, ('skillion', 80.0, 90.0))    # falls toward the east
+assert {round(z) for x, _, z in v if x == 40} == {0, 20} and {round(z) for x, _, z in v if x == 0} == {0, 100}
+v, t = solid(sq, 0.0, 100.0, ('gabled', 60.0, 0.0))       # the ridge runs along the long side
+assert v[:, 2].max() == 100.0 and abs(width(v, t, 70.0, 1) - 10) < 0.05 and abs(width(v, t, 70.0, 0) - 40) < 0.05
+v, t = solid(sq, 0.0, 100.0, ('pyramidal', 30.0, None))
+assert v[:, 2].max() == 100.0 and abs(width(v, t, 85.0, 0) - 20) < 0.05
+v, t = solid(sq, 0.0, 300.0, ('skillion', 300.0, 90.0))
+assert abs(area(*cut(v, t, -10.0, 235.0)) + area(*cut(v, t, 235.0, 310.0)) - area(v, t)) < 1e-3   # cutting loses nothing
 ```
 
 - [ ] **Step 2: Hook it into `npm test`.** In `cities/chicago/tests/skyline.test.ts`, a block skipped unless `.geo/venv-world/bin/python` exists, with one test that runs `test_skyline.py` through `execFileSync` and fails on a non-zero exit.
 - [ ] **Step 3: Run.** `npm test`. Expected: the new test fails, because `skyline.py` does not exist.
-- [ ] **Step 4: Write `skyline.py`** to the interfaces above. `assign_parts` uses one `shapely.STRtree` over the outlines and a `within` query for the parts' points; it has to be quick over 1.5 million outlines.
+- [ ] **Step 4: Write `skyline.py`** to the interfaces above, with only what the bake already imports: numpy, shapely and `mapbox_earcut`. `assign_parts` uses one `shapely.STRtree` over the outlines and a `within` query for the parts' points; it has to be quick over 1.5 million outlines.
 - [ ] **Step 5: Run.** `.geo/venv-world/bin/python cities/chicago/bake/test_skyline.py` prints every test passed. `npm test` and `npm run typecheck` pass.
-- [ ] **Step 6: Check against the real data (read-only script in the scratchpad).** Run `assign_parts` over the real outlines and all 1,934 parts and print: parts assigned, parts left out, outlines hosting parts, and time taken. The design measured 1,898 assigned, 36 left out, 552 outlines. Then cut the result down to the 1,648 parts with a usable height (measured: 1,634 assigned to 459 outlines, 14 left out) and run `duplicates`, with `tops` from the bake's own height rule. Print how many duplicates there are, how many stand above 100 m, and every one with a name. The design measured about 30, 13 of them above 100 m, 15 matching one part, 8 of those named; its figure used a flat 9 m for outlines with no recorded height, so a small difference is expected. These must be in the list: "Legal Sea Foods" (152.4 m, at Marina City 1), NBC Tower, Streeter Place, and the unnamed 191 m outline inside Lake Point Tower. This one must not be: Joan and Paul Rubschlager Tower (74.6 m), which is two thirds under a part only 46 m tall. Report any difference; the file wins.
+- [ ] **Step 6: Check against the real data (read-only script in the scratchpad).** Run `assign_parts` over the real outlines and all 1,934 parts and print: parts assigned, parts left out, outlines hosting parts, and time taken. The design measured 1,898 assigned, 36 left out, 552 outlines. Then cut the result down to the usable parts. Measured: 1,648 parts have a height, 1,639 of them are above their base, and those are assigned to 458 outlines (1,625 assigned, 14 left out). Count the usable parts for which `part_roof` is not `None` (measured: 37, being 16 skillions, 18 gables and 3 pyramids; 36 assigned, on 17 outlines). Build every assigned part with `solid` and confirm that none raises, none is empty and none reaches above its `top`. Print the Hancock's east-west width at 10, 100, 200, 300 and 330 m (measured: 82, 73, 63, 53 and 50 m). Then use the usable parts to run `duplicates`, with `tops` from the bake's own height rule. Print how many duplicates there are, how many stand above 100 m, and every one with a name. The design measured about 30, 13 of them above 100 m, 15 matching one part, 8 of those named; its figure used a flat 9 m for outlines with no recorded height, so a small difference is expected. These must be in the list: "Legal Sea Foods" (152.4 m, at Marina City 1), NBC Tower, Streeter Place, and the unnamed 191 m outline inside Lake Point Tower. This one must not be: Joan and Paul Rubschlager Tower (74.6 m), which is two thirds under a part only 46 m tall. Report any difference; the file wins.
 - [ ] **Step 7: Commit (Joseph).** Nothing here changes what a browser shows, so the browser check does not apply.
 
 ```bash
@@ -218,19 +273,19 @@ git add cities/chicago/bake/skyline.py cities/chicago/bake/test_skyline.py citie
 
 **Interfaces:**
 - Consumes: everything Task 3 produced; `heights()` from Task 2; the baseline `.geo/chicago/tiles-engine-recipe.sha256` from Task 1.
-- Produces: tiles in which a building with usable parts is drawn as `pieces(...)`, each piece as `sections(...)`.
+- Produces: tiles in which a building with usable parts is drawn as `pieces(...)`, each piece as one `solid(...)` cut into `sections(...)`.
 
 **What changes in the copy, each marked `# CHICAGO:` and listed in its header:**
 
 1. `import skyline` beside the other imports.
-2. After the Overture rows are loaded: read `L.get('part', [])` once into `(geometry, part_base, part_height)` and build `HOST = skyline.assign_parts(bg, flagged, part_geometries)`, with `flagged` from the `has_parts` column the copy already reads. Drop parts without a usable height from `HOST`, then build `DUP = skyline.duplicates(bg, tops, HOST, parts)`. `tops` comes from the same height rule `building_tile` uses, moved into one function so both call it.
+2. After the Overture rows are loaded: read `L.get('part', [])` once into `(geometry, part_base, part_height, part_roof)` and build `HOST = skyline.assign_parts(bg, flagged, part_geometries)`, with `flagged` from the `has_parts` column the copy already reads. Drop parts that are not usable from `HOST`, then build `DUP = skyline.duplicates(bg, tops, HOST, parts)`. `tops` comes from the same height rule `building_tile` uses, moved into one function so both call it.
 3. The limit line reads `skyline.MAX_H`.
-4. In `building_tile`, a building whose index is in `DUP` is not drawn and gets no record. A building whose index is in `HOST` is drawn from `skyline.pieces(g, h, parts)`. Any other building is drawn exactly as today.
-5. Each piece is drawn per `skyline.sections(base, top)`: geometry from `z0 + geom_base` to `z0 + geom_top`; `B.add` and the middle-detail mesh get `z0 + lit_base` as the base. Only a section starting at the ground keeps the 4 m skirt below it.
-6. A piece whose base is above the ground gets a closed underside.
+4. In `building_tile`, a building whose index is in `DUP` is not drawn and gets no record. A building whose index is in `HOST` is drawn from `skyline.pieces(g, h, parts)`. All its pieces share one ground height `z0`, the lowest under the outline, and one style, chosen from the outline's area and its tallest piece's top. Any other building is drawn exactly as today.
+5. Each piece becomes one mesh, `skyline.solid(...)`, and one `skyline.cut(...)` of it per entry in `skyline.sections(base, top, skyline.floor_height(style, tint))`. `B.add` gets the cut mesh, `z0 + lit_base` as its base and `z0 + lit_top` as its top. A piece in a single section is not cut.
+6. A piece that starts at the ground keeps the 4 m skirt (`below=4.0`), and its first section includes it. A piece whose base is above the ground gets no skirt and a closed underside.
 7. Each piece gets its own `rec(...)`, from `z0 + base` to `z0 + top`. Its name is the building's, unless a duplicate outline with a name matches that part in `DUP`: then it is that outline's name.
-8. Pieces are never given pitched roofs.
-9. `emit_mid` takes the same base and lit base, so the middle and far tiles show the same shapes.
+8. A piece's top comes only from its part's roof. The engine's guessed pitched roofs for small houses are never put on a piece.
+9. The middle and far tiles get the same cut meshes, with the same lit base and lit top, in place of `emit_mid`'s simplified box, which would turn Marina City's round towers square and the Hancock's slopes upright. `emit_mid` still serves every building without parts.
 
 - [ ] **Step 0 (read-only).** `git status` clean. Read `building_tile` in the copy from its start to where it writes the `b` and `m` tiles, plus `extrude`, `emit_mid`, `rec` and `BMesh.add`, and how the copy works out a building's height when none is recorded. From the data, confirm the tile and the part heights for each test building below, and the tile that holds NBC Tower and the "Legal Sea Foods" outline; where the file differs from the plan, the file wins and the test takes the file's numbers.
 - [ ] **Step 1: Write the failing tests** in the baked block of `cities/chicago/tests/skyline.test.ts`. `near(h, x)` is true when some record is within 1 m of `x`.
@@ -257,14 +312,22 @@ it('draws a tower that is mapped twice only once, under the right name', () => {
   expect(heights(0, 1, 'NBC Tower')).toHaveLength(1);
   expect(near(heights(0, 1, 'NBC Tower'), 151.5)).toBe(true);
 });
+it.each(['b', 'm'])('narrows the Hancock toward its roof in the %s tile', (kind) => {
+  expect(widthBetween(kind, 0, 2, '875 N Michigan', -5, 5)).toBeGreaterThan(78);
+  const top = widthBetween(kind, 0, 2, '875 N Michigan', 325, 345);
+  expect(top).toBeGreaterThan(45);
+  expect(top).toBeLessThan(55);
+});
 ```
+
+`widthBetween(kind, tx, ty, name, lo, hi)` is a new helper beside `heights()`. It takes the box around the records that carry the name, from the `b` tile, and returns the east-west spread in metres of the `kind` tile's vertices that lie inside that box and between `lo` and `hi` metres above the lowest record's base. Positions in `s.p` are sixteenths of a metre: east, up, south, then a fourth value that is not used here. Measured from the data: 83 m at the base and 49.5 m near the roof.
 
 The plan expects NBC Tower and the "Legal Sea Foods" outline in `b/0_1`; Step 0 confirms it.
 
 A stacked section must not split a record: `rec` is called once per piece, not once per section.
-- [ ] **Step 2: Run.** `npm test`. Expected: the first three fail, Two Prudential passes, and the last fails because "Legal Sea Foods" still has a record.
+- [ ] **Step 2: Run.** `npm test`. Expected: Two Prudential passes and every other new test fails.
 - [ ] **Step 3: Make the marked changes,** one edit at a time. While iterating, `BAKE_ONLY=core npm run bake` bakes the central tiles only.
-- [ ] **Step 4: Write `cities/chicago/bake/changed_tiles.py`.** Run with the bake's Python. It hashes `b`, `m`, `g`, `f` and `t` tiles, compares them with the Task 1 baseline, and prints: tiles changed per folder; and every changed `b` or `m` tile that holds neither a building with parts nor one recorded above 120 m. It exits non-zero if `g`, `f` or `t` changed at all, or if that last list is not empty.
+- [ ] **Step 4: Write `cities/chicago/bake/changed_tiles.py`.** Run with the bake's Python. It hashes `b`, `m`, `g`, `f` and `t` tiles and compares them with the Task 1 baseline. It also compares the far-building tiles (`l`) with the copies in `.geo/chicago/tiles-engine-recipe/l/`, by their triangles in any order, because the bake writes them in arrival order. It prints: tiles changed per folder; and every changed `b`, `m` or `l` tile that holds neither a building with parts nor one recorded above 120 m. It exits non-zero if `g`, `f` or `t` changed at all, or if that last list is not empty.
 - [ ] **Step 5: Full bake** (log to `bake-task4.log`, `0` ERR lines), then:
 
 ```bash
@@ -273,8 +336,8 @@ npm test && npm run typecheck
 ```
 
 Expected: `changed_tiles.py` exits 0, and every test passes.
-- [ ] **Step 6: Reference shots, then the browser check with Joseph.** Retake the reference shots into `.geo/chicago/shots/task4/` and show each beside its Task 1 and Task 2 pair. Then, close up: Willis Tower, the Hancock, Marina City (two round towers, no square block), the Aon Center, the St. Regis, Lake Point Tower. Windows to the top of Willis. A raised part seen from below shows a closed underside. The skyline from the Whole city view, where the far tiles are used. One block of ordinary houses, unchanged. Tribune Tower, to see the known limit. Open each position in a fresh tab.
-- [ ] **Step 7: Record** in the findings file, "Task 4": bake time, peak memory and tile size against the first bake's 31 minutes, 4.8 GB and 193 MB; tiles changed; parts used, ignored and left out; the outlines not drawn as duplicates, by name and height; the buildings above 120 m whose outline remainder is over 500 m², by name, for the landmark review; what Joseph saw.
+- [ ] **Step 6: Reference shots, then the browser check with Joseph.** Retake the reference shots into `.geo/chicago/shots/task4/` and show each beside its Task 1 and Task 2 pair. Then, close up: Willis Tower, the Hancock, Marina City (two round towers, no square block), the Aon Center, the St. Regis, Lake Point Tower. The Hancock's taper and Chase Tower's sweep, with no step partway up. Windows to the top of Willis by day, and at night a red light only at the roof. A raised part seen from below shows a closed underside. The skyline from the Whole city view, where the far tiles are used. One block of ordinary houses, unchanged. Tribune Tower, to see the known limit. Open each position in a fresh tab.
+- [ ] **Step 7: Record** in the findings file, "Task 4": bake time, peak memory and tile size against the first bake's 31 minutes, 4.8 GB and 193 MB; tiles changed; parts used, sloped, ignored and left out; the outlines not drawn as duplicates, by name and height; the buildings above 120 m whose outline remainder is over 500 m², by name, for the landmark review; what Joseph saw.
 - [ ] **Step 8: Commit (Joseph).**
 
 ```bash
@@ -284,7 +347,57 @@ git add docs/superpowers/findings && git commit -m "docs(chicago): record skylin
 
 ---
 
-### Task 5: The LiDAR test
+### Task 5: Landmark finishes
+
+The shapes are right after Task 4. This task gives the best-known towers a finish close to their real one, through the setting the engine already offers. No code changes.
+
+**Files:**
+- Modify: `cities/chicago/bake.json` (one new key)
+- Modify: `cities/chicago/tests/skyline.test.ts`
+- Modify: `docs/superpowers/findings/2026-12-living-chicago-skyline.md`
+
+**Interfaces:**
+- Consumes: `landmarks` in `bake.json`, a list of `[pattern, style, tint]`. The bake tries the patterns in order against the building's name, ignoring case, and the first match wins.
+
+- [ ] **Step 0 (read-only).** `git status` clean. Read `LANDMARKS` and `landmark()` in `cities/chicago/bake/bake.py`, and the `tint` rules in `web/src/engine/buildings.ts`. Run each pattern below against the names in `.geo/chicago/overture/building.parquet` and print every match with its area. Each name must match exactly one building in the frame; a second match is a different building with the same name, so stop and say so.
+- [ ] **Step 1: Write the failing test.** In the baked block, decode `b/-1_0`, `b/0_2` and `b/0_0`, and check that the vertices inside the records of Willis Tower and of 875 N Michigan carry style 5 and tint 2 in `s.a` (style, random, height, tint), and the Aon Center's carry style 3 and tint 9. Use only vertices more than 100 m above the record's base, so a neighbour inside the same box does not count.
+- [ ] **Step 2: Run it.** `npm test`. Expected: it fails, because the styles are picked at random today.
+- [ ] **Step 3: Add the list** to `cities/chicago/bake.json`:
+
+```json
+"landmarks": [
+  ["^(Willis Tower|875 N Michigan|330 North Wabash|Kluczynski Federal Building|Dirksen Federal Building and US Courthouse|Lake Point Tower)$", "glass", 2],
+  ["^(Aon Center|Wrigley Building)$", "stone", 9],
+  ["^(Trump International Hotel & Tower Chicago|St\\. Regis Chicago)$", "glass", 0],
+  ["^(Chase Tower|One Prudential Plaza|Tribune Tower|Merchandise Mart|Chicago Board of Trade Building|311 South Wacker Drive)$", "stone", 0],
+  ["^Marina City [12]$", "concrete", 0],
+  ["^Pendry Chicago$", "stone", 5]
+]
+```
+
+| Finish | What it looks like | Why these |
+| --- | --- | --- |
+| `glass`, 2 | Dark blue mirrored glass, the darkest the engine has | Black or dark bronze towers |
+| `stone`, 9 | White | White granite and white terra cotta |
+| `glass`, 0 | Plain glass | Glass towers |
+| `stone`, 0 | Pale stone | Granite and limestone |
+| `concrete`, 0 | Concrete | Marina City |
+| `stone`, 5 | Dark green | The Carbide and Carbon Building, now the Pendry |
+
+The Daley Center (rust brown) and 333 South Wabash (red) are left out: the engine has no finish near either. The list is a first choice for Joseph to judge against photographs.
+- [ ] **Step 4: Bake** (log to `bake-task5.log`, `0` ERR lines). `npm test` and `npm run typecheck` pass, and `changed_tiles.py` exits 0.
+- [ ] **Step 5: Reference shots, then the browser check with Joseph.** Retake the shots into `.geo/chicago/shots/task5/`, each beside its Task 4 pair. Joseph looks at each named building by day and at night, and at the skyline from the lake. A finish that looks wrong is changed or removed from the list.
+- [ ] **Step 6: Record** in the findings file, "Task 5": the final list, what Joseph changed, and which buildings need a finish the engine lacks.
+- [ ] **Step 7: Commit (Joseph).**
+
+```bash
+git add cities/chicago/bake.json cities/chicago/tests/skyline.test.ts && git commit -m "feat(chicago): give the landmark towers their own finishes"
+git add docs/superpowers/findings && git commit -m "docs(chicago): record the landmark finishes"
+```
+
+---
+
+### Task 6: The LiDAR test
 
 A look, not a build. No code from this task is committed; its pictures and numbers are.
 
@@ -294,12 +407,13 @@ A look, not a build. No code from this task is committed; its pictures and numbe
 - Modify: `docs/superpowers/findings/2026-12-living-chicago-skyline.md`
 
 - [ ] **Step 0 (read-only).** `git status` clean. Read `cities/boston/bake/fetch_hag.py` and `cities/boston/bake/rasters.py`: Boston reads the USGS 3DEP height-above-ground grid (2 m) from Microsoft's Planetary Computer.
-- [ ] **Step 1: Coverage.** Search the same catalog (`3dep-lidar-hag`) for a box around downtown and Soldier Field, about `[-87.66, 41.85, -87.60, 41.91]`. Print each item's id and bounds. Expected: items from `USGS_LPC_IL_4County_Cook_2017_LAS_2019`. If the box returns nothing, widen it to `[-87.70, 41.80, -87.55, 41.95]` before concluding: one narrow search during planning came back empty and a wider one did not. If no item covers the three buildings, record that and stop.
-- [ ] **Step 2: Fetch** only the items that cover 875 N Michigan, Willis Tower and Soldier Field, into the scratch folder. Say how many and how large before downloading.
-- [ ] **Step 3: Numbers.** For each building, inside its Overture outline: the grid's 50th, 95th and highest value, beside the recorded and part heights. For the Hancock, the width of the roofline at 100 m, 200 m and 300 m, which shows whether the taper is in the data.
-- [ ] **Step 4: Pictures.** For each building, a shaded top view and an oblique view drawn from the grid alone, as PNGs. Use what the bake's environment has; add nothing to the engine's requirements.
-- [ ] **Step 5: Record** a "Task 5: LiDAR test" section: coverage, the numbers, the pictures, the survey's date against each building's, and a plain answer to three questions: do the tiles cover downtown, does a 2 m grid give clean shapes or lumpy ones, and how far are its heights from the recorded ones.
-- [ ] **Step 6: Commit (Joseph).**
+- [ ] **Step 1: Coverage.** Search the same catalog (`3dep-lidar-hag`) for a box around downtown and Soldier Field, about `[-87.66, 41.85, -87.60, 41.91]`. Print each item's id and bounds. Expected: items from `USGS_LPC_IL_4County_Cook_2017_LAS_2019`. If the box returns nothing, widen it to `[-87.70, 41.80, -87.55, 41.95]` before concluding: one narrow search during planning came back empty and a wider one did not. If no item covers the four buildings, record that and stop.
+- [ ] **Step 2: Fetch** only the items that cover 875 N Michigan, Willis Tower, Two Prudential Plaza and Soldier Field, into the scratch folder. Say how many and how large before downloading.
+- [ ] **Step 3: Numbers.** For each building, inside its Overture outline: the grid's 50th, 95th and highest value, beside the recorded and part heights. For the Hancock, the width of the roofline at 100 m, 200 m and 300 m, which shows whether the taper is in the data, beside the widths its mapped parts give (73, 63 and 53 m). For Two Prudential Plaza, the area above 200, 230, 260 and 290 m, which shows whether its stepped, pointed crown is there.
+- [ ] **Step 4: The 2022 survey.** Check whether the 2022 Cook County surface model on the Illinois State Geological Survey's server, linked in the spec, answers for a small box around each building. If it does, take the same numbers and set them beside 2017's. Stay in the scratch folder and publish nothing drawn from it: its terms are not confirmed, so its pictures stay out of the repository and only the comparison is recorded. If it does not answer, say so and go on.
+- [ ] **Step 5: Pictures.** For each building, from the 2017 grid, a shaded top view and an oblique view drawn from the grid alone, as PNGs. Use what the bake's environment has; add nothing to the engine's requirements.
+- [ ] **Step 6: Record** a "Task 6: LiDAR test" section: coverage, the numbers, the pictures, the survey's date against each building's, and a plain answer to four questions: do the tiles cover downtown, does a 2 m grid give clean shapes or lumpy ones, how far are its heights from the recorded ones, and does either survey show Two Prudential's crown.
+- [ ] **Step 7: Commit (Joseph).**
 
 ```bash
 git add docs/superpowers/findings && git commit -m "docs(chicago): record the LiDAR test"
@@ -307,6 +421,6 @@ git add docs/superpowers/findings && git commit -m "docs(chicago): record the Li
 
 ## After this plan
 
-- Levels 2 and 3 in the spec (measured heights for every building; roofs shaped by the LiDAR surface) get their own design, written from Task 5.
-- The height limit, the unused parts and the one-byte height are offered to Living Boston as an issue each, then small pull requests, on a branch from `upstream/main` as its `CONTRIBUTING.md` asks.
+- Levels 2 and 3 in the spec (measured heights for every building; roofs shaped by the LiDAR surface) get their own design, written from Task 6.
+- The height limit, the unused parts, the one-byte height and the missing finishes (a true black, a rust brown, a red) are offered to Living Boston as an issue each, then small pull requests, on a branch from `upstream/main` as its `CONTRIBUTING.md` asks.
 - `docs/superpowers/plans/2026-12-12-living-chicago-phases-1-3.md` resumes at its Task 4.

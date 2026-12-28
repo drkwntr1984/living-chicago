@@ -1,6 +1,6 @@
 # Living Chicago: design
 
-Dec 23, 2026 · @Joseph Sanchez
+Dec 27, 2026 · @Joseph Sanchez
 
 ## Intent
 
@@ -150,23 +150,27 @@ Three of these shape the design.
 
 - **Lifting the cap alone would make things worse.** Willis Tower’s outline is its whole 10,544 m² block. At 442 m it would be a slab. Its stepped tubes exist only as parts.
 - **Some towers have their true height only on their parts.** The St. Regis outline says 34 m and its tallest part 349 m. Water Tower Place says 13 m against 261 m, and Marina City 45 m against 179 m.
-- **The engine holds each building’s height in one byte.** By a reading of the building shader, a wall above 255 m loses its windows. Thirteen outlines and 27 sizeable parts are taller. This is confirmed in the browser before any code is written around it.
+- **The engine holds each building’s height in one byte.** A wall above 255 m loses its windows and glows solid red at night. Thirteen outlines and 27 sizeable parts are taller. Skyline Task 2 confirmed this in the browser on 27 December 2026.
 
 **Found during Skyline Task 1, on 23 December 2026: some towers are mapped twice.** A tower on a podium is often in the data both as a part of the podium’s outline and as an outline of its own, the same shape. NBC Tower, Streeter Place, Aqua and Lake Point Tower are mapped this way. Marina City 1 shares its ground with a wrong outline, named “Legal Sea Foods” and recorded at 152.4 m. 49 parts fall inside more than one outline. 30 outlines without parts lie mostly under parts of another building that are at least as tall, 13 of them above 100 m. The rules below give each part one owner and draw each tower once.
+
+**Found on 27 December 2026, after Skyline Task 2: the map data records sloped shapes too.** The Hancock is mapped as four parts that lean inward for almost their whole height, Chase Tower as parts that sweep in from a wide base, and the Crain Communications Building with its slanted top. 37 usable parts give a roof shape together with the height of its slope, which is enough to build it. 36 of them have an outline, on 17 buildings. Drawn with flat tops, the Hancock would be a straight-sided block.
 
 **Goals**
 
 - Willis Tower, 875 N Michigan (the Hancock) and the Aon Center stand at the roof heights their parts record: 442 m, 343.7 m and 346 m.
 - Towers with mapped parts show their setbacks: Willis’s stepped tubes, Marina City’s two towers, the three steps of the St. Regis, Lake Point Tower on its podium.
-- Windows run to the top of every tower.
+- Towers whose parts record a slope show it: the Hancock tapers from its base to its roof, and Chase Tower sweeps in from a wide base.
+- The best-known towers have a finish close to their real one. Willis Tower and the Hancock are dark, and the Aon Center is white.
+- Windows run to the top of every tower, with no line or red stripe partway up.
 - The skyline holds from far away as well as close, so the middle and far versions of each tile use the same shapes.
 - Every building without parts and under 120 m is drawn exactly as before.
 
 **Non-goals in this pass**
 
 - Measured heights for buildings that have none recorded.
-- Roof shapes. Spires, pyramids and domes stay flat; 112 parts name one.
-- Materials for named landmarks, and hand corrections to single buildings.
+- Roof shapes the data names without enough to build them. Domes, cones and hipped roofs stay flat, and so does any slope with no recorded height. 60 usable parts are in this group.
+- Hand corrections to the shape of single buildings, and finishes the engine does not already have.
 - Any change to an engine file.
 
 **Anti-goals**
@@ -199,16 +203,20 @@ Approach 1 is taken because Joseph asked on 22 December 2026 that Chicago follow
 | Height limit | 600 m in place of 120 m. The tallest part is 527 m, an antenna on Willis Tower |
 | Which outline a part belongs to | The one its inside point falls in. Where it falls in several, an outline the data flags as having parts comes first, and the smallest of those takes it. 1,898 of 1,934 parts have an outline; the other 36 are skipped and listed. 49 fall in more than one |
 | An outline that repeats a tower | An outline with no parts of its own is not drawn when more than half of its area lies under parts of other buildings that start below its top and rise at least as high, within 1 m. 30 outlines meet this. The test is clear-cut in the data: 28 of them are covered above 90% and two between 50% and 90%, and every other outline is covered under 30% |
-| A part’s height | Its recorded height, else stories × 3.2 m + 1.2 m, the engine’s own rule. A part with neither is ignored |
+| A part’s height | Its recorded height, else stories × 3.2 m + 1.2 m, the engine’s own rule. A part with neither is ignored, and so are the nine parts whose top is not above their base |
 | Raised parts | A part with a minimum height starts there, with a closed underside. 116 parts give one and 59 more give a minimum story |
+| Sloped parts | A single slope, a ridge or a pyramid is built when the part records how high the slope is. A single slope also needs the compass direction it falls toward. 16, 18 and 3 parts qualify. Any other roof is flat |
 | A building with parts | Drawn as its parts. What they leave uncovered of the outline is drawn at the outline’s own height |
-| Walls above 240 m | Drawn as stacked sections, split on a floor line, so the one-byte height never runs out |
+| Middle and far versions | A building with parts uses the same shapes at every distance, in place of the engine’s simplified box |
+| Walls above 240 m | Drawn as stacked sections, split on a floor line of the building’s own style, so the one-byte height never runs out. Only the top section is marked as reaching a roof, so the engine draws its roof edge and red beacon there and nowhere else |
 | The building’s record | Each drawn part keeps the building’s name and its own height, so clicking any part of Willis Tower names the tower. A part that matches a removed outline almost exactly takes that outline’s name when it has one. Eight outlines pass their names on this way, among them NBC Tower, whose podium outline carries another name |
+| Landmark finishes | A short list of exact names in the city’s bake.json, the setting the engine already offers. It is added after the shapes are right, in a step of its own |
 
 **Known limits of this pass**
 
 - Where an outline carries the full height and its parts cover only the tower, the rest of the outline is drawn too tall. Sixteen buildings above 120 m leave more than 500 m² uncovered, and some of those are drawn too tall. Tribune Tower is the likeliest: its one part covers 16% of the outline and the other 84% stands at 127 m. All sixteen are listed for the landmark review in phase 4.
-- The Hancock’s taper may not show. Its eight parts all top out between 337 m and 344 m, apart from two antennas.
+- Two Prudential Plaza keeps a flat top. It has no mapped parts, so its pointed crown has no source yet. The LiDAR test looks at it.
+- No finish in the engine is black. Its darkest is a dark blue mirrored glass, which Willis Tower and the Hancock use. A true black, the Daley Center’s rust brown and 333 South Wabash’s red would each need a small engine change, offered upstream.
 - The 101 towers above 120 m without parts become plain blocks at full height. The widest is Accenture Tower, 7,245 m² at 150 m.
 - Tile size and bake time change. Both are measured against the first bake’s 193 MB and 31 minutes.
 - A name can land on the wrong shape. Aqua’s tower is recorded as Radisson Blu Aqua Hotel, the name on the outline that matches it. Where two outlines flagged as having parts share a part, the smaller takes it: a 135 m² overhang of 1000M is recorded under the Graphic Arts Building next door.
@@ -217,9 +225,10 @@ Approach 1 is taken because Joseph asked on 22 December 2026 that Chicago follow
 **Checks**
 
 - A test reads the baked tile and finds a Willis Tower record 442 m tall. It fails today at 120 m.
+- A test measures the Hancock’s width in the baked tile near its base and near its roof, and finds it narrower at the top.
 - Each rule has its own test in `skyline.py`’s test file.
 - Seven fixed views are photographed by a script at midday light before and after each bake that changes buildings, and put side by side. The first set was taken on 23 December 2026 and is kept on Joseph’s Mac.
-- Joseph checks in the browser: Willis Tower, the Hancock, Marina City, the Aon Center, the St. Regis and Lake Point Tower close up; windows to the top of Willis; the skyline from the Whole city view; one block of ordinary houses unchanged.
+- Joseph checks in the browser: Willis Tower, the Hancock, Marina City, the Aon Center, the St. Regis and Lake Point Tower close up; windows to the top of Willis, by day and at night; the Hancock’s taper and Chase Tower’s sweep; the skyline from the Whole city view; one block of ordinary houses unchanged.
 
 **Left to the builder**
 
@@ -227,7 +236,7 @@ Approach 1 is taken because Joseph asked on 22 December 2026 that Chicago follow
 - The internals of `skyline.py` and the shape of its test data.
 - The order of the marked changes in the copied script.
 
-*Done when Willis Tower, the Hancock and the Aon Center stand at their real heights, Willis shows its setbacks, and Joseph confirms the skyline in the browser.*
+*Done when Willis Tower, the Hancock and the Aon Center stand at their real heights, Willis shows its setbacks and the Hancock its taper, and Joseph confirms the skyline in the browser.*
 
 **After the first pass: shapes measured by LiDAR**
 
@@ -239,15 +248,17 @@ Decided on 22 December 2026: the first pass is built as designed, and a small Li
 | [Cook County survey, 2022](https://data.isgs.illinois.edu/arcgis/rest/services/Elevation/IL_Cook_DSM_2022/ImageServer/info/metadata) | A denser survey, 20 points per square meter, held by the state geological survey | The state’s metadata says no restrictions apply. [The county’s own page](https://gis.cookcountyil.gov/imagery/rest/services/DEM2022/ImageServer/info/iteminfo?f=pjson) describes its data as for personal use. To confirm by email before any public use |
 | An official city 3D model | None found for Chicago. Boston’s recipe is built on its city’s model |  |
 
+Leads still to confirm come from [Blackshark’s Chicago page](https://www.blackshark.ai/sources#lod0). It credits the 2022 Cook County survey for roof steps on 467 downtown buildings and heights for 657 skyline buildings. It also names FEMA building footprints, a 25 cm NOAA aerial mosaic from 3 October 2022, 60 cm NAIP aerial images from 3 August 2025, and Census TIGER/Line water outlines. The page gives no overall license, and its own models and detections are not used.
+
 LiDAR sees the city from above: heights, setbacks, tapers, crowns, spires and stadium bowls. It does not see facades. The 2017 survey also predates towers finished since, such as the St. Regis, so mapped parts stay the source for those.
 
 | Level | What it adds | Status |
 | --- | --- | --- |
-| 1 | No cap, and towers built from mapped parts | This design |
+| 1 | No cap, towers built from mapped parts with their recorded slopes, and landmark finishes | This design |
 | 2 | A measured height for every building, by Boston’s method | After the test |
 | 3 | Roofs shaped by the LiDAR surface downtown and at the stadiums: tapers, crowns, bowls | After the test. New work that neither the engine nor Boston’s recipe does |
 
-**The LiDAR test.** Pull the 2017 grid for downtown and draw the Hancock, Willis Tower and Soldier Field from it alone, as pictures and numbers, without changing the bake. It settles three things: whether Planetary Computer’s tiles cover downtown, whether a 2 m grid gives clean shapes or lumpy ones, and how its heights compare with the recorded ones. Levels 2 and 3 get their own design from its result.
+**The LiDAR test.** Pull the 2017 grid for downtown and draw the Hancock, Willis Tower, Two Prudential Plaza and Soldier Field from it alone, as pictures and numbers, without changing the bake. Where the 2022 survey can be read, compare the same buildings in it. It settles four things: whether Planetary Computer’s tiles cover downtown, whether a 2 m grid gives clean shapes or lumpy ones, how its heights compare with the recorded ones, and whether either survey shows Two Prudential’s crown. Levels 2 and 3 get their own design from its result.
 
 ## Feeds
 
@@ -288,7 +299,7 @@ Chicago was expected to expose four gaps in the engine, and first light on 20 De
 | United States feeds live in Boston's folder | Weather alerts and river gauges work nationwide | Move them into the engine so every US city gets them |
 | Building heights capped at 120 m | 188 buildings in the frame are recorded taller, and Willis Tower is 442 m | Make the cap a bake setting. Until then Chicago’s own recipe lifts it |
 | Building parts not used by the bake | Towers get their setbacks, and 77 their true height, only from mapped parts | Use parts in the worldwide recipe. Until then Chicago’s own recipe does |
-| Building height held in one byte | By a reading of the shader, walls above 255 m lose their windows; 13 outlines are taller | Raise the limit in the tile format. Until then tall walls are stacked in sections |
+| Building height held in one byte | Walls above 255 m lose their windows and glow red at night, as seen in the browser; 13 outlines are taller | Raise the limit in the tile format. Until then tall walls are stacked in sections |
 | Camera target limited to fixed numbers | The city frame’s west 3.1 km and south 3.7 km cannot be centered, and the region frame falls outside on three sides | Take the limits from the city’s bounds |
 
 - The engine's contributing guide sets the route: an issue on its engine-gap form, then one change on a branch made from upstream's main. The form itself lists a second airport as an example.
