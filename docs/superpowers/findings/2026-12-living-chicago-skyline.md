@@ -58,3 +58,140 @@ Not fixed, and not yet seen in a browser. This comes from reading the shader and
 The shader adds the red beacon to the top 3.5 m of any wall whose stored height is over 120 m. It cannot tell a roof from the top of a lower section. The plan's `sections` ends the lowest section of a tall tower at 237.6 m, stored as 238, so at night a red stripe would show from about 234.5 m to 237.6 m, partway up the tower. The parapet rule on line 62 would also leave a thin brighter line at the same joint, by day too.
 
 `sections` as planned fixes the missing windows and the solid red wall, but not this.
+
+## Task 4: towers from their parts
+
+Baked on 28 December 2026, on `main` after `c4f5225`. Joseph's browser check: done at night on 28 December 2026; nothing seen blocks the commit.
+
+### Bake
+
+| Measure | Value |
+|---|---|
+| `ERR` lines | 0 |
+| Wall time | 144 s (2 min 24 s), with the downloads already on disk. The first bake took 31 min, downloads included |
+| Peak memory (maximum resident set size) | 5,762,564,096 bytes (5.8 GB). The first bake peaked at 4.8 GB |
+| Tiles, `web/public/city` | 194 MB, against 193 MB; 7,404 tile files converted by the codec |
+| Result | exit 0, city version `26cb253adc` |
+
+### Checks
+
+| Check | Result |
+|---|---|
+| `changed_tiles.py` | exit 0. Against the engine recipe's tiles, 93 `b`, 93 `m` and 30 `l` changed; no `g`, `f` or `t`; none missing or new. Every changed tile holds a building with parts or one above 120 m |
+| `npm test` | 74 of 74 passed |
+| `npm run typecheck` | passed |
+
+### Parts
+
+| Parts | Count |
+|---|---|
+| In the map data | 1,934 |
+| Ignored: no height | 286 |
+| Ignored: top not above base | 9 |
+| Usable, but in no outline, so left out | 14 |
+| Used | 1,625, on 458 outlines |
+| Used, with a sloped roof | 36, on 17 outlines |
+
+### Towers over 255 m without parts
+
+The plan drew every building without parts exactly as before. That left the blank top and the solid red glow from Task 2 on three towers: Two Prudential Plaza (303 m), 400 Lake Shore - North Tower (267 m) and One Bennett Park (257 m). Joseph decided on 28 December that they are stacked in sections too. In `building_tile` the test is `k in HOST or h > skyline.LIT`. Their middle tiles now hold the full outline instead of the engine's simplified box. A test checks that no wall of theirs rises above its stored height in the `b` and `m` tiles. Before the change, walls rose 48, 12 and 2 m above it.
+
+### Outlines not drawn, because they repeat a tower drawn from parts
+
+There are 38, where the design measured about 30. The 13 above 100 m match the design. It is not established exactly how the design reached 30; it used a flat 9 m for outlines with no recorded height, and the bake uses its own height rule. Joseph accepted the 38.
+
+| Outline | Height | Matches one part |
+|---|---|---|
+| unnamed, inside Lake Point Tower | 191.0 m | yes |
+| 30 East Huron Private Residences | 180.4 m | yes |
+| Streeter Place | 168.8 m | yes |
+| Radisson Blu Aqua Hotel, Chicago | 167.4 m | yes |
+| unnamed, at x 1230, north 1644 | 156.4 m | yes |
+| Park Tower Condominiums | 156.3 m | yes |
+| Legal Sea Foods, at Marina City 1 | 152.4 m | no |
+| Park Tower Condominiums, a second outline | 152.3 m | yes |
+| NBC Tower | 151.5 m | yes |
+| unnamed, at x 1218, north 1684 | 138.1 m | yes |
+| McClurg Court Center | 131.0 m | yes |
+| McClurg Court Center, a second outline | 131.0 m | yes |
+| The Fairbanks at Cityfront Place | 117.9 m | yes |
+| The Hermitage on Huron | 84.4 m | yes |
+| unnamed, at x 3427, north -8427 | 39.6 m | yes |
+| Campus South Parking | 14.0 m | yes |
+| Ryan Lerning Center (as spelled in the data) | 9.8 m | no |
+| North Meadow | 9.0 m | no |
+| 59th Street Station | 4.4 m | no |
+| 19 unnamed outlines of 50 m² or so and less | 3.4 to 7.5 m | no |
+
+Of those 19, 14 are under 12 m², which the bake never draws.
+
+15 of the 38 match one part, as designed. 11 of them pass a name on to it, where the design counted 8. The three extra are unnamed in Overture and take their name from OpenStreetMap; it is the name their building already has, so nothing visible changes. Joseph accepted the 11.
+
+### For the landmark review
+
+These buildings stand above 120 m and have more than 500 m² of outline that no part covers. That remainder is drawn at the outline's own recorded or estimated height.
+
+| Building | Top | Remainder | Remainder's height |
+|---|---|---|---|
+| Aon Center | 346.0 m | 2,345 m² | 340.0 m |
+| 900 North Michigan | 265.4 m | 9,811 m² | 65.2 m |
+| Graphic Arts Building | 240.0 m | 767 m² | 31.5 m |
+| Lake Point Tower | 197.5 m | 8,358 m² | 12.0 m |
+| 353 North Clark | 190.0 m | 1,425 m² | 182.0 m |
+| unnamed | 180.4 m | 1,507 m² | 9.8 m |
+| Optima Signature | 179.0 m | 1,268 m² | 179.0 m |
+| Mid-Continental Plaza | 178.0 m | 1,320 m² | 10.8 m |
+| unnamed | 168.8 m | 1,065 m² | 27.2 m |
+| Elysées Condominiums | 161.0 m | 1,382 m² | 9.8 m |
+| unnamed | 157.0 m | 2,978 m² | 9.8 m |
+| The Streeter | 156.7 m | 1,492 m² | 24.7 m |
+| 600 Lake Shore Drive | 156.4 m | 1,267 m² | 9.8 m |
+| Park Tower Condominiums | 156.3 m | 4,226 m² | 16.2 m |
+| The Coast at Lakeshore East | 156.2 m | 1,236 m² | 156.2 m |
+| unnamed | 154.0 m | 1,252 m² | 9.5 m |
+| konsolosluk | 151.5 m | 2,976 m² | 17.9 m |
+| The Row | 151.0 m | 1,659 m² | 8.3 m |
+| Wolf Point West | 150.0 m | 973 m² | 150.0 m |
+| Civic Opera House | 145.2 m | 643 m² | 118.9 m |
+| Moment | 145.0 m | 2,889 m² | 135.6 m |
+| 2650 North Lakeview | 142.0 m | 2,073 m² | 21.3 m |
+| Tribune Tower | 141.0 m | 4,891 m² | 127.1 m |
+| 200 N Dearborn | 141.0 m | 701 m² | 141.0 m |
+| Presidential Towers | 140.0 m | 8,245 m² | 12.3 m |
+| East Point | 138.8 m | 756 m² | 15.6 m |
+| unnamed | 138.0 m | 3,469 m² | 9.8 m |
+| Lake & Wells Apartments | 137.0 m | 1,157 m² | 137.0 m |
+| 444 North Michigan | 135.6 m | 1,345 m² | 128.0 m |
+| Malibu East | 132.5 m | 1,815 m² | 132.5 m |
+| 1130 South Michigan | 131.0 m | 2,971 m² | 124.0 m |
+| unnamed | 131.0 m | 7,413 m² | 16.2 m |
+| Chicago Mercantile Exchange Center | 129.2 m | 2,504 m² | 19.5 m |
+| Alta at K Station | 127.0 m | 2,482 m² | 24.8 m |
+| Outer Drive East | 124.7 m | 563 m² | 124.7 m |
+| Time-Life Building | 123.1 m | 1,904 m² | 123.1 m |
+| Edgewater Plaza | 122.8 m | 2,514 m² | 107.2 m |
+| Edgewater Plaza | 122.8 m | 1,748 m² | 16.7 m |
+| unnamed | 122.0 m | 1,076 m² | 9.8 m |
+| The Buckingham | 122.0 m | 927 m² | 119.0 m |
+
+Tribune Tower is the known limit: 4,891 m² of its outline has no part and stands at 127.1 m.
+
+Joseph's browser check added three items:
+
+- **Soldier Field:** the stands look like office blocks.
+- **Speckled windows:** probably at Lake & Wells and River City, where outlines overlap. Neither the places nor the cause is confirmed.
+- **Red dashes on a roof by East Kinzie Street:** cause unknown.
+
+### What the screenshots show
+
+Reference shots are in `.geo/chicago/shots/task4/`, with each view beside its Task 1 and Task 2 shots in `pairs/` (git-ignored). They are a second look, not the browser check.
+
+- Willis Tower, the Hancock and Marina City have their mapped shapes; the "Legal Sea Foods" block is gone.
+- The solid red walls of Task 2 are gone at night. The three towers without parts show a thin red line at the roof only.
+- Soldier Field changed most outside the towers: its stands are now separate curved blocks with flat tops and office-style windows.
+
+### What Joseph saw
+
+On 28 December 2026, in the browser at night: Soldier Field, the Loop, Willis Tower, Marina City and a block of West Side houses. Nothing there blocks the commit. The three things to look at again are under "For the landmark review".
+
+Daytime and the Hancock were checked only in the screenshots, not in the browser.
