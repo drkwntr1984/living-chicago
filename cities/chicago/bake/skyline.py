@@ -12,6 +12,7 @@ from shapely.geometry.polygon import orient
 FLOORS = (2.9, 3.2, 3.4, 3.6, 3.5, 3.9, 4.6, 3.9, 3.3, 3.4)  # the shader's floor heights, in the bake's style order
 MAX_H = 600.0
 LIT = 255.0              # the most the tile's one height byte holds
+TALL = 121.0            # a stored height from here up gets office lighting and the red roof light
 SECTION = 236.0          # the longest section: with the floors added below it, its lit height stays under LIT
 
 
@@ -97,7 +98,8 @@ def sections(base, top, floor):
     while top - (base + len(starts) * longest) >= floor: starts.append(base + len(starts) * longest)
     out = []
     for g, t in zip(starts, starts[1:] + [top]):
-        lit = 0.0 if g <= 0 else g - 3 * floor  # below the joint, so it is not lit as street level
+        down = min(math.ceil((TALL - (t - g)) / floor), math.floor(g / floor))  # floors that make a short section count as part of a tall building
+        lit = 0.0 if g <= 0 else g - max(3, down) * floor  # at least three, so a joint is not lit as street level
         out.append((g, t, lit, top if t == top else lit + LIT))  # the roof edge and beacon of a lower section fall above its joint
     return out
 

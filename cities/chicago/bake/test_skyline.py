@@ -94,6 +94,17 @@ def area(v, t): return float(np.linalg.norm(np.cross(v[t][:, 1] - v[t][:, 0], v[
 def width(v, t, z, axis): a, _ = cut(v, t, z, z + 0.01); return float(np.ptp(a[:, axis]))
 
 
+def test_short_sections():
+    # a short top section still counts as part of a tall building: its stored height passes 120 when its top does
+    s = sections(0.0, 260.0, 3.6)
+    assert len(s) == 2 and s[1][:2] == (234.0, 260.0) and 121.0 <= s[1][3] - s[1][2] <= 255.0
+    s = sections(200.0, 230.0, 3.4)
+    assert len(s) == 1 and s[0][:2] == (200.0, 230.0) and 121.0 <= s[0][3] - s[0][2] <= 255.0
+    # and one on a low building does not
+    s = sections(30.0, 45.0, 3.4)
+    assert s[0][2] >= 0.0 and s[0][3] - s[0][2] <= 45.0
+
+
 def test_solid_and_cut():
     sq = box(0, 0, 40, 20)
     assert abs(area(*solid(sq, 0.0, 100.0)) - (800 + 120 * 100)) < 1e-6                    # walls and a top
