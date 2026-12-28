@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 import { tilesCity, tilesDir } from '../../../server/src/core/load.ts';
 import { CITY } from '../../../shared/city.ts';
@@ -23,4 +25,10 @@ describe.skipIf(!existsSync(city + '/meta.json') || tilesCity() !== CITY.id)('th
     expect(h.length).toBeGreaterThan(0);
     expect(Math.max(...h)).toBeCloseTo(303, 0);
   });
+});
+
+const root = fileURLToPath(new URL('../../../', import.meta.url)), python = root + '.geo/venv-world/bin/python';
+// only where the bake's own Python is installed
+describe.skipIf(!existsSync(python))('the skyline rules', () => {
+  it('pass their own tests', () => { execFileSync(python, [root + 'cities/chicago/bake/test_skyline.py'], { encoding: 'utf8', stdio: 'pipe' }); });
 });
