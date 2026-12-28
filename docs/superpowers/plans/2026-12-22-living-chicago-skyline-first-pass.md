@@ -160,7 +160,7 @@ A part is **usable** when `part_height` gives a number and that number is above 
 - `sections`: `(geom_base, geom_top, lit_base, lit_top)` per stacked section. The first two say where the wall is drawn. The last two are what the tile stores, so they decide where the shader puts windows, the roof edge and the red beacon.
   - The longest section is `floor(236 / floor) * floor`, a whole number of floors. A wall no taller than that is one section.
   - Section `k` starts at `base + k * longest`. A last section shorter than one floor is folded into the one below.
-  - `lit_base` is three floors below `geom_base`, so the shader does not treat a joint, or the underside of a raised part, as street level. A first section that starts at the ground has `lit_base = 0`.
+  - `lit_base` is three floors below `geom_base` (more for a short top section, see Task 3b), so the shader does not treat a joint, or the underside of a raised part, as street level. A first section that starts at the ground has `lit_base = 0`.
   - `lit_top` is `top` for the topmost section, and `lit_base + LIT` for every section below it. That puts the shader's roof edge and beacon above the joint, where nothing is drawn. Storing the joint itself would leave the red stripe that Task 2's findings describe.
 - `solid`: one mesh for a piece: its walls, its top, and its underside when `underside` is true. Walls start at `base - below`. A flat top is at `top`. A skillion is at `top` on its uphill edge and falls evenly to `top - rise` on its downhill edge, measured across the polygon along the bearing. A gable has its ridge at `top` through the middle of the polygon's smallest enclosing rectangle, along the long side unless the direction is `1.0`, and falls evenly to `top - rise` at the rectangle's edges; the polygon is split along the ridge so the fold is real. A pyramid rises from `top - rise` at the edges to `top` at the centroid; if the centroid does not see every corner, or the polygon has holes, it is drawn flat at `top`. Triangles face outward.
 - `cut`: the part of a mesh between two heights, as new triangles, split exactly at `lo` and `hi`. The cuts are left open, because the next section continues there.
@@ -263,6 +263,55 @@ git add cities/chicago/bake/skyline.py cities/chicago/bake/test_skyline.py citie
 
 ---
 
+### Task 3b: Light short top sections like the tower they belong to
+
+Added 28 December 2026, after a test render of six downtown towers with Task 3's rules in a separate copy.
+
+**Why.** The engine reads a stored height above 42 m as an office and draws the red roof light only above 120 m. A short section on top of a tall tower stores only its own few metres. Willis Tower's 260 m corners store 37 m, so at night they get warm, brighter home windows and no roof light. Counted at a 3.4 m floor, 49 parts get home lighting this way and 51 whose top is above 120 m lose the roof light.
+
+**Decision: Task 3's `sections` stays, and no engine file changes.** The same test tried the one-line shader fix from Living SF Bay Area (`if(H>254.5) H=4095.;`). It also runs windows to the top, but it removes the red roof light from everything over 255 m. The stacked sections showed no visible joint by day and keep the light. The line is still worth offering to Living Boston as a small pull request later, for cities that do not stack sections.
+
+**Files:** modify `cities/chicago/bake/skyline.py` and `cities/chicago/bake/test_skyline.py`. Nothing else.
+
+- [ ] **Step 0 (read-only).** `git status`: only this plan may be modified.
+- [ ] **Step 1: Write the failing test.** Add before `test_solid_and_cut`:
+
+```python
+def test_short_sections():
+    # a short top section still counts as part of a tall building: its stored height passes 120 when its top does
+    s = sections(0.0, 260.0, 3.6)
+    assert len(s) == 2 and s[1][:2] == (234.0, 260.0) and 121.0 <= s[1][3] - s[1][2] <= 255.0
+    s = sections(200.0, 230.0, 3.4)
+    assert len(s) == 1 and s[0][:2] == (200.0, 230.0) and 121.0 <= s[0][3] - s[0][2] <= 255.0
+    # and one on a low building does not
+    s = sections(30.0, 45.0, 3.4)
+    assert s[0][2] >= 0.0 and s[0][3] - s[0][2] <= 45.0
+```
+
+Run `.geo/venv-world/bin/python cities/chicago/bake/test_skyline.py`. It must fail in `short_sections`.
+- [ ] **Step 2: The rule.** In `skyline.py`, add above `SECTION`:
+
+```python
+TALL = 121.0            # a stored height from here up gets office lighting and the red roof light
+```
+
+and in `sections`, replace the line that starts `lit = 0.0 if g <= 0` with:
+
+```python
+        down = min(math.ceil((TALL - (t - g)) / floor), math.floor(g / floor))  # floors that make a short section count as part of a tall building
+        lit = 0.0 if g <= 0 else g - max(3, down) * floor  # at least three, so a joint is not lit as street level
+```
+
+No existing assertion changes.
+- [ ] **Step 3: Run.** All 10 Python tests, `npm test` and `npm run typecheck` pass.
+- [ ] **Step 4: Commit (Joseph).** Nothing in a browser changes until Task 4's bake.
+
+```bash
+git add cities/chicago/bake/skyline.py cities/chicago/bake/test_skyline.py && git commit -m "fix(chicago): light short top sections like their tower"
+```
+
+---
+
 ### Task 4: Build towers from their parts
 
 **Files:**
@@ -285,7 +334,7 @@ git add cities/chicago/bake/skyline.py cities/chicago/bake/test_skyline.py citie
 6. A piece that starts at the ground keeps the 4 m skirt (`below=4.0`), and its first section includes it. A piece whose base is above the ground gets no skirt and a closed underside.
 7. Each piece gets its own `rec(...)`, from `z0 + base` to `z0 + top`. Its name is the building's, unless a duplicate outline with a name matches that part in `DUP`: then it is that outline's name.
 8. A piece's top comes only from its part's roof. The engine's guessed pitched roofs for small houses are never put on a piece.
-9. The middle and far tiles get the same cut meshes, with the same lit base and lit top, in place of `emit_mid`'s simplified box, which would turn Marina City's round towers square and the Hancock's slopes upright. `emit_mid` still serves every building without parts.
+9. The middle and far tiles get the same cut meshes, with the same lit base and lit top, in place of `emit_mid`'s simplified box, which would turn Marina City's round towers square and the Hancock's slopes upright. `emit_mid` still serves every building without parts. The far tiles matter up close as well: they go on casting shadows where nearer tiles are drawn, so an old block left in one puts the new tower in its shade (seen in the test render of 28 December).
 
 - [ ] **Step 0 (read-only).** `git status` clean. Read `building_tile` in the copy from its start to where it writes the `b` and `m` tiles, plus `extrude`, `emit_mid`, `rec` and `BMesh.add`, and how the copy works out a building's height when none is recorded. From the data, confirm the tile and the part heights for each test building below, and the tile that holds NBC Tower and the "Legal Sea Foods" outline; where the file differs from the plan, the file wins and the test takes the file's numbers.
 - [ ] **Step 1: Write the failing tests** in the baked block of `cities/chicago/tests/skyline.test.ts`. `near(h, x)` is true when some record is within 1 m of `x`.
