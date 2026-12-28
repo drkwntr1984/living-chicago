@@ -1,7 +1,12 @@
 # Chicago's copy of the engine's bake script, tools/bake/bake.py.
 # Copied at commit 4c909b4, the last to change that file; it is the same at a0ba8ba, where this repository was forked.
 # Chicago's changes are marked `# CHICAGO:` and listed here:
-#   building_tile: the building height limit is 600 m; the engine's is 120
+#   imports: skyline.py, the rules for mapped parts
+#   described: a building's name, class, area and height, moved out of building_tile so the parts setup can use them;
+#     the building height limit is skyline.MAX_H, 600 m; the engine's is 120
+#   PARTS, HOST, DUP, PART_NAME: the mapped parts, the outline each belongs to, and the outlines that only repeat a part
+#   building_tile: a repeated outline is not drawn; a building with usable parts is drawn from them, and one without parts
+#     but taller than skyline.LIT, 255 m, from its outline in stacked sections, in the full, middle and far tiles alike
 """Bake a city into quantized binary tiles for the renderer, from worldwide data: OpenStreetMap, Overture Maps and
 open elevation tiles. Adapted from the bake in github.com/seanhorgan/living-kerry and living-dublin (MIT).
 The place comes from cities/<CITY>/city.json; what only a local knows comes from the optional bake.json and
@@ -25,6 +30,7 @@ from rasterio.transform import Affine
 from multiprocessing import Pool
 sys.path.insert(0, __file__.rsplit('/', 1)[0])
 from geo import *
+import skyline  # CHICAGO:
 
 GEO, OUT = sys.argv[1], sys.argv[2]
 # what only someone local knows, all optional: {"fresh": [names of dammed or fresh water], "dense": [area names], "landmarks": [[regex, style, tint]]}
@@ -409,6 +415,37 @@ log('overture buildings', len(rows), 'osm buildings', len(OB), 'areas', len(HOOD
 def hood_at(x, n):
     r = HTREE.query(shapely.points(x, n), predicate='within'); return HOODS[r[0]][0] if len(r) else ''
 
+# CHICAGO: moved here from building_tile, unchanged but for the height limit, so that DUP below goes by the same heights
+def described(k):
+    """Building k's name, class, named area and height."""
+    hgt, fl, _, _, _, cls, _, name, _ = rows[k]; g = bg[k]; x, n = cent[k]
+    osm_h, osm_fl, osm_nm, osm_ty = None, None, '', ''
+    if OTREE is not None:
+        hits = OTREE.query(g, predicate='intersects')
+        for j in hits:
+            _, _, bt_, nm_, h_, fl_, _ = OB[j]
+            if nm_ and not osm_nm: osm_nm = nm_
+            if bt_ and bt_ != 'yes' and not osm_ty: osm_ty = bt_
+            if h_ and (osm_h is None or h_ > osm_h): osm_h = h_
+            if fl_ and (osm_fl is None or fl_ > osm_fl): osm_fl = fl_
+    nm = name or osm_nm or ''
+    bcls = cls or osm_ty or ''
+    h = float(hgt) if (hgt and hgt > 2) else osm_h
+    floors = fl or osm_fl
+    if h is None and floors: h = float(floors) * 3.2 + 1.2
+    hood = hood_at(x, n)
+    if h is None:
+        if re.search(r'windmill|lighthouse', nm, re.I): h = 21.0
+        elif re.search(r'cathedral|church|abbey', nm + ' ' + bcls, re.I): h = 19.0
+        elif re.search(r'castle', nm + ' ' + bcls, re.I): h = 16.0
+        elif bcls in ('hospital', 'university', 'college', 'hotel'): h = 14.0
+        elif bcls in ('industrial', 'warehouse', 'retail', 'supermarket', 'commercial'): h = 7.5 if BAREA[k] < 1200 else 9.5
+        elif hood in TOWNS and BAREA[k] > 260: h = 9.8
+        elif BAREA[k] < 45: h = 3.4
+        elif BAREA[k] < 240: h = 6.8 + rnd01(x, n) * 2.2
+        else: h = 8.0
+    return nm, bcls, hood, float(np.clip(h, 2.6, skyline.MAX_H))  # CHICAGO: limit was 120
+
 def style(hood, h, area, cls, sub, rnd):
     if cls in ('industrial', 'warehouse', 'factory', 'hangar', 'farm_auxiliary', 'barn', 'cowshed', 'shed') or sub == 'industrial' or sub == 'agricultural': return 'industrial'
     if cls in ('church', 'cathedral', 'chapel', 'abbey', 'castle', 'civic', 'government', 'library', 'museum', 'courthouse', 'university', 'college', 'school', 'hospital', 'public', 'train_station') or sub in ('civic', 'religious', 'education', 'medical'):
@@ -493,6 +530,19 @@ LIGHTS = {k: np.array(v[:1200]) for k, v in LIGHTS.items()}
 # Canopy areas for organic tree synthesis in woods, parks & nature reserves 
 CANOPY_DENSITY = {'wood': 18.0, 'park': 28.0, 'reserve': 34.0, 'golf': 48.0, 'scrub': 42.0, 'cemetery': 38.0}
 
+# CHICAGO: the mapped parts as (geometry, base, top, roof), and the outline each belongs to. A part with no height, or whose top is not above its base, is not used.
+PARTS = []
+for g, tags in L.get('part', []):
+    b0, t1 = skyline.part_base(tags), skyline.part_height(tags); ok = t1 is not None and t1 > b0
+    PARTS.append((g, b0, t1 if ok else None, skyline.part_roof(tags, b0, t1) if ok else None))
+HOST = skyline.assign_parts(bg, [bool(r[6]) for r in rows], [p[0] for p in PARTS])
+HOST = {k: use for k, ps in HOST.items() if (use := [p for p in ps if PARTS[p][2] is not None])}
+# the outlines that repeat a tower drawn from parts, each with the part it matches or None. Only outlines that touch a part need a height.
+near = STRtree([PARTS[p][0] for ps in HOST.values() for p in ps]).query(bg, predicate='intersects')[0]
+DUP = skyline.duplicates(bg, {int(k): described(int(k))[3] for k in np.unique(near)}, HOST, PARTS)
+PART_NAME = {p: nm for k, p in DUP.items() if p is not None and (nm := described(k)[0])}
+log('parts', len(PARTS), 'used', sum(map(len, HOST.values())), 'on', len(HOST), 'outlines; repeated outlines', len(DUP), 'names passed on', len(PART_NAME))
+
 def building_tile(tx, ty):
     x0, n0 = tx * TILE, ty * TILE; ox, on = x0 + 500, n0 + 500; bx = box(x0, n0, x0 + TILE, n0 + TILE)
     B, M = BMesh(), BMesh(); names = {}; info = []; tall = []
@@ -517,34 +567,28 @@ def building_tile(tx, ty):
         hgt, fl, minh, rs, sub, cls, parts, name, _ = rows[k]; g = bg[k]; x, n = cent[k]
         if BAREA[k] < 12: continue
         bld_geoms.append(g)
-        osm_h, osm_fl, osm_nm, osm_ty = None, None, '', ''
-        if OTREE is not None:
-            hits = OTREE.query(g, predicate='intersects')
-            for j in hits:
-                _, _, bt_, nm_, h_, fl_, _ = OB[j]
-                if nm_ and not osm_nm: osm_nm = nm_
-                if bt_ and bt_ != 'yes' and not osm_ty: osm_ty = bt_
-                if h_ and (osm_h is None or h_ > osm_h): osm_h = h_
-                if fl_ and (osm_fl is None or fl_ > osm_fl): osm_fl = fl_
-        nm = name or osm_nm or ''
-        bcls = cls or osm_ty or ''
-        h = float(hgt) if (hgt and hgt > 2) else osm_h
-        floors = fl or osm_fl
-        if h is None and floors: h = float(floors) * 3.2 + 1.2
-        hood = hood_at(x, n)
-        if h is None:
-            if re.search(r'windmill|lighthouse', nm, re.I): h = 21.0
-            elif re.search(r'cathedral|church|abbey', nm + ' ' + bcls, re.I): h = 19.0
-            elif re.search(r'castle', nm + ' ' + bcls, re.I): h = 16.0
-            elif bcls in ('hospital', 'university', 'college', 'hotel'): h = 14.0
-            elif bcls in ('industrial', 'warehouse', 'retail', 'supermarket', 'commercial'): h = 7.5 if BAREA[k] < 1200 else 9.5
-            elif hood in TOWNS and BAREA[k] > 260: h = 9.8
-            elif BAREA[k] < 45: h = 3.4
-            elif BAREA[k] < 240: h = 6.8 + rnd01(x, n) * 2.2
-            else: h = 8.0
-        h = float(np.clip(h, 2.6, 600))  # CHICAGO: limit was 120
+        if k in DUP: continue  # CHICAGO: the same tower is drawn from another building's parts
+        nm, bcls, hood, h = described(k)  # CHICAGO: was worked out here
         r = rnd01(x, n)
         lm = landmark(nm)
+        # CHICAGO: drawn from its mapped parts, or from its outline alone if it has none but is too tall for the one height byte:
+        # one ground height and one style for the building, one record for each piece
+        if k in HOST or h > skyline.LIT:
+            drawn = skyline.pieces(g, h, [PARTS[p] for p in HOST.get(k, [])])
+            called = [PART_NAME.get(p, nm) for p in HOST.get(k, []) for _ in skyline._polygons(PARTS[p][0])]  # pieces() lists the parts first, in this order
+            called += [nm] * (len(drawn) - len(called))
+            c = shapely.get_coordinates(g); z0 = float(height(c[:, 0], c[:, 1]).min())
+            sty_name, tint = lm if lm else (style(hood, max(q[2] for q in drawn), BAREA[k], bcls, sub or '', r), 0); sty = STY[sty_name]
+            for (p, base, top, roof), name_ in zip(drawn, called):
+                rec(*p.bounds, z0 + base, z0 + top, name_)
+                v, t = skyline.solid(p, base, top, roof, below=0.0 if base > 0 else 4.0, underside=base > 0)
+                stack = skyline.sections(base, top, skyline.floor_height(sty, tint))
+                for lo, hi, lit_base, lit_top in stack:
+                    cv, ct = skyline.cut(v, t, lo - 4 if lo == base else lo, hi) if len(stack) > 1 else (v, t)  # the first section takes the skirt
+                    cv = cv + [0, 0, z0]; b0, t1 = z0 + lit_base, z0 + lit_top
+                    B.add(cv, b0, sty, r, ct, t1, ox, on, tint); M.add(cv, b0, sty, r, ct, t1, ox, on, tint)
+                    tall.append((cv, b0, sty, r, ct, t1, p.area, tint))
+            continue
         for p in polys(g):
             c = shapely.get_coordinates(p); z0 = float(height(c[:, 0], c[:, 1]).min()); area = p.area
             sty_name, tint = lm if lm else (style(hood, h, area, bcls, sub or '', r), 0)
