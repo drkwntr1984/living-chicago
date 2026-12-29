@@ -4,25 +4,25 @@
 
 **Goal:** Chicago's towers stand at their recorded heights and take their shape from their mapped parts, recorded slopes included, built by Chicago's own bake recipe inside `cities/chicago/`.
 
-**Architecture:** `cities/chicago/bake.sh` runs the engine's shared bake steps unchanged and swaps one: the bake script is `cities/chicago/bake/bake.py`, a copy of the engine's with a handful of marked changes. All new logic is in `cities/chicago/bake/skyline.py`, pure functions with their own tests. The tile format does not change. No engine file is edited.
+**Architecture:** `cities/chicago/bake.sh` runs the engine's shared bake steps unchanged and swaps one: the bake script is `cities/chicago/bake/bake.py`, a copy of the engine's with a handful of marked changes. All new logic is in `cities/chicago/bake/skyline.py`, pure functions with their own tests. The tile format does not change. No engine file is edited, except the one line Task 4b names.
 
 **Tech Stack:** Python 3.12 in the bake's own environment (`.geo/venv-world/bin/python`: numpy, shapely, duckdb, rasterio, scipy, pillow), Vitest for the tests `npm test` runs. No new dependencies.
 
 **Spec:** the "Skyline first pass" section of `docs/superpowers/specs/2026-12-11-living-chicago-design.md`. Read it with this plan. Findings that led to it: `docs/superpowers/findings/2026-12-living-chicago-phases-1-3.md`, engine findings 1 and 2.
 
-**Status:** Tasks 1 and 2 are done. Tasks 3 to 6 were revised on 27 December 2026, after Task 2: section joints without a red stripe, sloped parts, landmark finishes as a task of their own (Task 5), and a wider LiDAR test (now Task 6).
+**Status:** Tasks 1 to 4 and 3b are done. Task 4b, small roof lights, was added on 28 December 2026 and comes before Task 5. Tasks 3 to 6 were revised on 27 December 2026, after Task 2: section joints without a red stripe, sloped parts, landmark finishes as a task of their own (Task 5), and a wider LiDAR test (now Task 6).
 
 **Kick-off prompt for each session:** `Do Skyline Task <N> only, starting with Step 0.`
 
 ## Global Constraints
 
 - Everything in `CLAUDE.md` applies: one task per session, Step 0 read-only with a clean `git status`, one edit at a time for Joseph's approval, Joseph commits and pushes, no `Co-Authored-By` line, an end-of-task report.
-- Create or change files only under `cities/chicago/` and `docs/superpowers/`. Never edit `tools/`, `server/`, `shared/`, `web/`, `cities/boston/`, `cities/seattle/`, `README.md` or `package.json`. Copying a file out of `tools/` is not editing it.
+- Create or change files only under `cities/chicago/` and `docs/superpowers/`. Never edit `tools/`, `server/`, `shared/`, `web/` (Task 4b is the one exception), `cities/boston/`, `cities/seattle/`, `README.md` or `package.json`. Copying a file out of `tools/` is not editing it.
 - Where this plan and a file disagree, the file wins. Say so and go on from the file.
 - The engine's bake script is copied as it stood at the fork point, `a0ba8ba`. Step 0 of Task 1 runs `git log -1 --format=%h -- tools/bake/bake.py`, which returns the last commit that changed the file, `4c909b4`; the file is the same at both.
 - Heights and shapes come from the data. No height, footprint or position is invented or hand-entered.
 - The tile format is not changed. `web/src/engine/codec.ts` must decode every tile as it does today.
-- A full bake takes up to 35 minutes and about 5 GB of memory (the first took 31 minutes, 16 of them downloads that are now cached). Run it in the background with its log in the scratchpad, and check the log for `ERR` lines: the bake catches a failed tile, prints `ERR` and carries on without it.
+- A full bake takes a few minutes and about 6 GB of memory now that its downloads are cached (Task 4's took 2 min 24 s and 5.8 GB; the first took 31 minutes). Run it in the background with its log in the scratchpad, and check the log for `ERR` lines: the bake catches a failed tile, prints `ERR` and carries on without it.
 - A bake overwrites `web/public/city`. Before the first bake of Task 1, the tiles there are the engine recipe's output of 20 December and are the baseline.
 - Scratch files, logs and screenshots go in the session scratchpad or under `.geo/chicago/` (git-ignored), never elsewhere in the repo.
 - Stop the dev server at the end of any task that started it, and say so in the report.
@@ -329,7 +329,7 @@ git add cities/chicago/bake/skyline.py cities/chicago/bake/test_skyline.py && gi
 1. `import skyline` beside the other imports.
 2. After the Overture rows are loaded: read `L.get('part', [])` once into `(geometry, part_base, part_height, part_roof)` and build `HOST = skyline.assign_parts(bg, flagged, part_geometries)`, with `flagged` from the `has_parts` column the copy already reads. Drop parts that are not usable from `HOST`, then build `DUP = skyline.duplicates(bg, tops, HOST, parts)`. `tops` comes from the same height rule `building_tile` uses, moved into one function so both call it.
 3. The limit line reads `skyline.MAX_H`.
-4. In `building_tile`, a building whose index is in `DUP` is not drawn and gets no record. A building whose index is in `HOST` is drawn from `skyline.pieces(g, h, parts)`. All its pieces share one ground height `z0`, the lowest under the outline, and one style, chosen from the outline's area and its tallest piece's top. Any other building is drawn exactly as today.
+4. In `building_tile`, a building whose index is in `DUP` is not drawn and gets no record. A building whose index is in `HOST` is drawn from `skyline.pieces(g, h, parts)`. All its pieces share one ground height `z0`, the lowest under the outline, and one style, chosen from the outline's area and its tallest piece's top. Any other building over 255 m (`skyline.LIT`) is drawn as its plain outline cut into `sections`, so its windows reach the top; three are: Two Prudential Plaza, 400 Lake Shore North Tower and One Bennett Park. Every other building is drawn exactly as today.
 5. Each piece becomes one mesh, `skyline.solid(...)`, and one `skyline.cut(...)` of it per entry in `skyline.sections(base, top, skyline.floor_height(style, tint))`. `B.add` gets the cut mesh, `z0 + lit_base` as its base and `z0 + lit_top` as its top. A piece in a single section is not cut.
 6. A piece that starts at the ground keeps the 4 m skirt (`below=4.0`), and its first section includes it. A piece whose base is above the ground gets no skirt and a closed underside.
 7. Each piece gets its own `rec(...)`, from `z0 + base` to `z0 + top`. Its name is the building's, unless a duplicate outline with a name matches that part in `DUP`: then it is that outline's name.
@@ -392,6 +392,42 @@ Expected: `changed_tiles.py` exits 0, and every test passes.
 ```bash
 git add cities/chicago/bake cities/chicago/tests/skyline.test.ts && git commit -m "feat(chicago): build towers from their mapped parts"
 git add docs/superpowers/findings && git commit -m "docs(chicago): record skyline first-pass findings"
+```
+
+---
+
+### Task 4b: Small roof lights in place of the red bands
+
+Added 28 December 2026. Joseph asked why every tall building has red lights at the top, and picked small lights over none and over the bands from test pictures of the same view.
+
+**Why.** The engine paints the top 3.5 m of every wall over 120 m solid red at night, as an aircraft warning light. Boston has few walls that tall. Chicago has many, and since Task 4 each setback has a top of its own, so the skyline is outlined in red. Real warning lights are small points.
+
+**One engine file, by Joseph's choice.** The colour is drawn in the shader, so no city file can change it. This is the only engine edit in this plan. It is a commit of its own, holding nothing else, so that it can be offered to Living Boston by cherry-pick as `CONTRIBUTING.md` describes. The rule in `CLAUDE.md` stands for everything else.
+
+**Files:** modify `web/src/engine/buildings.ts` (one line) and `docs/superpowers/findings/2026-12-living-chicago-skyline.md`. No bake: the tiles do not change.
+
+- [ ] **Step 0 (read-only).** `git status`: only this plan may be modified. Find the line under "aviation beacons on the tallest roofs" in `web/src/engine/buildings.ts`. It must be exactly:
+
+```glsl
+  if(H>120.&&vH>H-3.5&&up<.5) c+=vec3(1.,.05,.02)*uLamps*.22*(.35+.65*smoothstep(-.2,.8,sin(uTime*1.6+r*20.)));
+```
+
+- [ ] **Step 1: Replace that line** with:
+
+```glsl
+  if(H>120.&&vH>H-3.5&&up<.5){ float bt=floor(atan(N.x,-N.z)*162.97466+.5)/162.97466; float bu=(fract(dot(vP.xz,vec2(cos(bt),sin(bt)))/16.)-.5)*16.;
+    float bd=length(vec2(bu,vH-H+1.)); c+=vec3(1.,.05,.02)*uLamps*.9*(1.-smoothstep(.5+px*.3,.6+px*1.2,bd))/max(1.,px)*(.35+.65*smoothstep(-.2,.8,sin(uTime*1.6+r*20.))); }
+```
+
+A light is about 1 m across, every 16 m along the wall, 1 m below the top. It keeps the old pulse and the old 120 m threshold. `th` and `u` are worked out again because they are local to the block above. Far away, `px` keeps a light at least about a pixel wide and dims it to match.
+- [ ] **Step 2: Run** `npm test`, `npm run typecheck` and `npm run build`. All pass. No test covers the shader's colours, so the browser check is the test.
+- [ ] **Step 3: Browser check with Joseph.** Start the dev server. At night: Willis Tower, Marina City and the lakefront skyline, close and far. No red bands, small red lights along the tall roofs, no shimmer as the view moves, no error in the browser console. By day: nothing changed. A narrow wall can have no light of its own; that is expected. If the red dashes by East Kinzie Street are gone, say so.
+- [ ] **Step 4: Record** in the findings file, "Task 4b": the change, that it is an engine edit, and what Joseph saw. Stop the dev server.
+- [ ] **Step 5: Commit (Joseph).**
+
+```bash
+git add web/src/engine/buildings.ts && git commit -m "fix(engine): draw roof warning lights as points, not bands"
+git add docs/superpowers && git commit -m "docs(chicago): add and record the roof light task"
 ```
 
 ---
@@ -471,5 +507,6 @@ git add docs/superpowers/findings && git commit -m "docs(chicago): record the Li
 ## After this plan
 
 - Levels 2 and 3 in the spec (measured heights for every building; roofs shaped by the LiDAR surface) get their own design, written from Task 6.
-- The height limit, the unused parts, the one-byte height and the missing finishes (a true black, a rust brown, a red) are offered to Living Boston as an issue each, then small pull requests, on a branch from `upstream/main` as its `CONTRIBUTING.md` asks.
+- For the landmark review, from Task 4: Soldier Field's stands, drawn from rough mapped heights (60, 50, 30 and 20 m) with no slope; speckled windows where two source outlines overlap (probably Lake & Wells and River City); and the list in the findings file.
+- The roof lights, the height limit, the unused parts, the one-byte height and the missing finishes (a true black, a rust brown, a red) are offered to Living Boston as an issue each, then small pull requests, on a branch from `upstream/main` as its `CONTRIBUTING.md` asks.
 - `docs/superpowers/plans/2026-12-12-living-chicago-phases-1-3.md` resumes at its Task 4.

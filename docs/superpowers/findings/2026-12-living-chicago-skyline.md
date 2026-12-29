@@ -195,3 +195,46 @@ Reference shots are in `.geo/chicago/shots/task4/`, with each view beside its Ta
 On 28 December 2026, in the browser at night: Soldier Field, the Loop, Willis Tower, Marina City and a block of West Side houses. Nothing there blocks the commit. The three things to look at again are under "For the landmark review".
 
 Daytime and the Hancock were checked only in the screenshots, not in the browser.
+
+## Task 4b: small roof lights in place of the red bands
+
+Changed and checked on 28 December 2026, on `main` after `e601d7f`. No bake: the tiles did not change.
+
+**This is an engine edit.** It replaces one line in `web/src/engine/buildings.ts`, under "aviation beacons on the tallest roofs". Joseph approved it as an exception to the rule in `CLAUDE.md`. It is a commit of its own, so that it can be offered to Living Boston.
+
+### The change
+
+The engine painted the top 3.5 m of every wall over 120 m red at night. It now draws lights about 1 m across, every 16 m along the wall, 1 m below the top. The 120 m threshold and the slow pulse are as before. A narrow wall can have no light of its own; that is expected.
+
+### Checks
+
+| Check | Result |
+|---|---|
+| `npm test` | 74 of 74 passed. No test covers the shader's colours |
+| `npm run typecheck` | passed |
+| `npm run build` | passed |
+| Browser console, eight scripted views | no page or shader errors; 404s for five optional city data files this change does not touch |
+| Frame rate | 60 fps in those eight views. Two later close views read 14 fps; cause not looked into |
+
+### What the screenshots show
+
+The shots are in `.geo/chicago/shots/task4b/` (git-ignored). They are a second look, not the browser check.
+
+Red pixels in the same view at night, before and after. The counts include car tail lights.
+
+| View | Task 4 | Task 4b |
+|---|---|---|
+| Loop | 46,156 | 8,762 |
+| Willis Tower | 74,467 | 3,760 |
+| Hancock | 49,390 | 3,883 |
+| Lake Shore | 110,076 | 6,676 |
+| Three towers without parts | 89,925 | 14,694 |
+
+- **Night:** the red bands are gone, and small red points sit along the tall roofs.
+- **Day:** compared at Willis Tower only. Nothing changed along the rooflines.
+- **Turning the view:** in still shots about 1° apart near Marina City, the lights stay in place. A few show as slivers, and one corner light on a stepped tower is fuller in one shot than in the other. Continuous movement was not tested, so shimmer is not ruled out.
+- **Red dashes by East Kinzie Street:** a roof near the street label shows round lights and no dashes. It is not confirmed to be the roof Joseph meant.
+
+### What Joseph saw
+
+On 29 December 2026, in the browser at night: looks better than the red bands. Two requests go to Task 5: better lighting on the tower antennas, and the same beige on both Marina City towers. Shimmer while moving, daytime and the red dashes by East Kinzie Street were not checked.
