@@ -74,7 +74,8 @@ void main(){
     c=mix(c,s*(.75+.25*r3),spec*fr*(st==5?.95:.6)); c+=uSunCol*pow(max(dot(R,uSunDir),0.),90.)*spec*.55*(1.-uCloud); }
   c+=emit*1.15;
   ${'' /* aviation beacons on the tallest roofs */}
-  if(H>120.&&vH>H-3.5&&up<.5) c+=vec3(1.,.05,.02)*uLamps*.22*(.35+.65*smoothstep(-.2,.8,sin(uTime*1.6+r*20.)));
+  if(H>120.&&vH>H-3.5&&up<.5){ float bt=floor(atan(N.x,-N.z)*162.97466+.5)/162.97466; float bu=(fract(dot(vP.xz,vec2(cos(bt),sin(bt)))/16.)-.5)*16.;
+    float bd=length(vec2(bu,vH-H+1.)); c+=vec3(1.,.05,.02)*uLamps*.9*(1.-smoothstep(.5+px*.3,.6+px*1.2,bd))/max(1.,px)*(.35+.65*smoothstep(-.2,.8,sin(uTime*1.6+r*20.))); }
   if(uXray>.01){ c=mix(c,c*.28+vec3(.012,.018,.026),uXray); }
   gl_FragColor=vec4(fog(c,vW,cameraPosition),1.);
 }`;
